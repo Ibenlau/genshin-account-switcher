@@ -4,7 +4,7 @@
 // 用户中途不想加了、把游戏关掉（没进游戏）就算取消：换回原来的号，马上返回，不干等。
 // 进没进游戏看游戏日志：每 1.5 秒只读新写的部分。加号走这个流程，不靠游戏里的“退出登录”。
 import { AccountError, DEFAULT_GAME, GAMES } from "./core.mjs";
-import { accountProtected, unsavedLogin } from "./errors.mjs";
+import { accountProtected, maybeProtected, unsavedLogin } from "./errors.mjs";
 
 export const ENTERED_MARK = "OnPostEnterSceneRsp";
 
@@ -27,6 +27,8 @@ export async function addAccount(sw, deps, { biz, alias, update, forceClose = fa
   const target = update && saved.find((a) => a.id === update || a.alias === update);
   if (update && !target) throw new AccountError("ACCOUNT_NOT_FOUND", `没有这个账号：${update}`);
   if (guarded && target?.protected) throw accountProtected(target);
+  // 最后存的时候一定会因为这个被拒（见 capture）。盖到记了 UID 的号上，登对了就认得出，不受影响
+  if (guarded && !target?.uid && saved.some((a) => a.protected && !a.uid)) throw maybeProtected(true);
   if (!update && alias && saved.some((a) => a.alias === alias)) throw new AccountError("ALIAS_TAKEN", `备注名“${alias}”已经有人用了`);
   if (["unsaved", "unsure"].includes(cur.state) && !discardUnsaved) {
     throw unsavedLogin(keep ? "打开游戏会先进它，分不清它是不是要加的号。" : "加号会清掉它，之后要重新扫码才能登回来。", cur.state === "unsure", { fingerprint: cur.fingerprint, detected_uid: cur.detected_uid });

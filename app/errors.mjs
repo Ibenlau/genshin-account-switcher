@@ -5,10 +5,12 @@ export class AccountError extends Error {
 // 开了保护的号：AI（MCP 工具带 --by-ai）和 --lab 不能切过去、覆盖、修改或删除，只有用户自己能动
 export const accountProtected = (a) => new AccountError("ACCOUNT_PROTECTED",
   `“${a.alias}”已开启保护，禁止 AI 或测试模式自动切换、修改，请由用户在切号窗口手动操作`, { id: a.id, alias: a.alias });
-// 认不出现在登录的是谁，不能一口咬定是开了保护的号，也不说是哪几个号开了保护
-export const maybeProtected = () => new AccountError("ACCOUNT_PROTECTED",
-  "认不出现在登录的是哪个号，而这个区服有开了保护的号，可能就是它，所以 AI 或测试模式不能存，什么也没改；"
-  + "先在游戏里进一次大世界，认得出来了再存；还是不行，就请用户自己在切号窗口里存", { unknown_login: true });
+// 分不清登录的是不是开了保护的号，不能一口咬定就是，也不说是哪几个号开了保护。noUid：其中有没记 UID 的，这时候进多少次大世界都分不清
+export const maybeProtected = (noUid) => new AccountError("ACCOUNT_PROTECTED", noUid
+  ? "这个区服有开了保护、但没记下 UID 的号，分不清登录的是不是它，所以 AI 或测试模式不能在这里存号，什么也没改；"
+    + "请用户在切号窗口里点那个号的“⋯”→“重新登录”，进一次大世界，记下 UID 再来；或者用户自己在窗口里加号、存号"
+  : "认不出现在登录的是哪个号，而这个区服有开了保护的号，可能就是它，所以 AI 或测试模式不能存，什么也没改；"
+    + "先在游戏里进一次大世界，认得出来了再存；还是不行，就请用户自己在切号窗口里存", { unknown_login: true, protected_without_uid: noUid });
 
 // HoYoverse 版的登录记录在游戏目录的 HoYoPass 文件夹里。装在 Program Files 这类目录时，不管关没关游戏，普通权限都写不进去。
 // 不能教用户用管理员身份跑这些工具，或放开整个游戏目录的权限：那样普通程序就能借它们拿到管理员权限

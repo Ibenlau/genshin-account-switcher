@@ -146,6 +146,24 @@ async function disguiseTests(ok, tmp) {
   await cases("退出后登回主号，盖到小号上", { setup: loggedOut, save: update });
   await cases("认得出是主号，盖到没记 UID 的小号上", { altUid: null, setup: async (e) => login(e, B2, "100000001"), save: update });
   await cases("主号那条没记 UID，进过大世界后另存", { mainUid: null, setup: async (e) => login(e, B2, "100000001"), save: alias });
+  // 开了保护的那条没记 UID：AI 加新号，最后一定存不了，要在关游戏、清登录之前就说；盖到记了 UID 的号上分得清，照常能做
+  {
+    const dir = join(tmp, "disguise-add"), e = fakeEnv(dir), exe = "D:\\Games\\YuanShen.exe", steps = [];
+    let t = 0;
+    Object.assign(e.launcher, { candidates: [exe], files: new Set([exe]) });
+    const cli = (...argv) => run(argv, { ...e.deps, sleep: async () => { t += 1500; steps.shift()?.(); }, nowMs: () => t });
+    login(e, A, null); await cli("capture", "--alias", "主号"); await cli("edit", "主号", "--protect");
+    login(e, B, "100000002"); await cli("capture", "--alias", "小号");
+    e.proc.pids = [7];
+    const disk = () => readFileSync(join(dir, "accounts.json"), "utf8"), before = disk();
+    await assert.rejects(cli(...addArgv({ alias: "新号", force_close: true })), (x) => x.code === "ACCOUNT_PROTECTED" && /没记下 UID/.test(x.message) && /重新登录/.test(x.message) && !x.message.includes("主号"));
+    assert.deepEqual([e.proc.closes, e.launcher.started.length, adlNow(e).equals(B), disk()], [0, 0, true, before], "游戏没关、没启动，登录没清");
+    const enter = (uid) => steps.push(() => { login(e, B2, uid); e.gameLog.enter(); });
+    enter("100000002");
+    assert.equal((await cli(...addArgv({ update: "小号", force_close: true }))).action, "updated");
+    enter("100000003");
+    assert.equal((await cli("add", "--alias", "新号", "--force-close")).added, true, "用户自己加号不受影响");
+  }
   // 认得出是别的号，AI 照常能存；没有开保护的号，认不出也照常能存
   const e = fakeEnv(join(tmp, "disguise-ok")), cli = (...argv) => run(argv, e.deps), save = (alias) => cli(...addArgv({ save_current: true, alias }));
   login(e, A, "100000001"); await cli("capture", "--alias", "主号");
