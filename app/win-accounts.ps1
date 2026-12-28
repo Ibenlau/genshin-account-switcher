@@ -18,7 +18,8 @@ function Get-Game([string] $ProcessName) {
 }
 
 # Sessions of this Windows user. Another desktop of the same user (a child session, for example) shares HKCU and the game files,
-# so a game there uses the same login. A session of another user does not.
+# so a game there uses the same login. A session of another user has its own HKCU, which is enough for the miHoYo version. The HoYoverse version
+# keeps its login in the game folder: users who share one copy of the game do get mixed up, and nothing here can tell. docs/details.md says so.
 function Initialize-Sessions {
     if ('BgiWts' -as [type]) { return }
     Add-Type -TypeDefinition @'

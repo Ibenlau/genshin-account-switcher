@@ -547,6 +547,13 @@ if (process.platform === "win32") {
   assert.deepEqual(Object.keys(texts), ["zh-Hans", "en"]);
   assert.deepEqual(shape(texts.en), shape(texts["zh-Hans"]));
   ok("切号窗口：两种语言的条目和占位符一致");
+  const doc = readFileSync(join(here, "..", "docs", "details.md"), "utf8");
+  for (const code of ["REGISTRY_WRITE_FAILED", "STORE_WRITE_FAILED", "STORE_BROKEN", "INVALID_EXE_PATH", "UAC_FREE_FAILED", "LOGIN_FILES_INVALID", "LOGIN_FILES_DENIED", "HELPER_FAILED", "ALREADY_SAVED",
+    "CREDENTIAL_DECRYPT_FAILED", "UID_UNSURE", "UID_MISMATCH", "GAME_PATH_UNKNOWN", "GAME_ELSEWHERE", "SWITCH_IN_PROGRESS", "ACCOUNT_PROTECTED"]) {
+    for (const lang of Object.keys(texts)) assert.ok(texts[lang][`err.${code}`], `${lang} 没有 ${code}`);
+    assert.ok(!/[\u4e00-\u9fff]/.test(texts.en[`err.${code}`]) && doc.includes(`\`${code}\``), code);
+  }
+  ok("窗口里会碰到的错误，两种语言都有说法，说明书里也查得到");
   if (process.platform === "win32") {
     const out = execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", join(here, "test-panel.ps1"), "-Node", process.execPath, "-Dir", join(tmp, "panel")], { encoding: "utf8", timeout: 180_000 });
     assert.equal(out.match(/^PASS /gm)?.length, 17, out);
