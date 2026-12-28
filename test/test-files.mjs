@@ -61,9 +61,20 @@ export async function runFilesTests(ok, tmp) {
       await assert.rejects(go(), (x) => x.code === "LOGIN_FILES_DENIED" && x.details.system_dir === true && x.details.rolled_back === true && /Program Files/.test(x.message));
       assert.deepEqual([JSON.parse(disk()), e.files.dirs.get(dir)], [before, state(2)], "没切成，账号库里不能留着“切过了”的记号");
     }
+    // 新文件刚写完就被占住：核对时读不了，回滚前比对那一次也读不了，照样要写回去
+    e.files.write = async (d, entries) => { e.files.dirs.set(d, entries); };
+    for (const go of [() => s.switchTo("800000001", { biz }), () => s.clear({ biz })]) {
+      const { read, write } = e.files;
+      let busy = 0;
+      e.files.write = async (...a) => { busy = 2; await write(...a); };
+      e.files.read = async (d) => { if (busy-- > 0) throw loginFilesDenied(d); return read(d); };
+      await assert.rejects(go(), (x) => x.code === "LOGIN_FILES_DENIED" && x.details.rolled_back === true);
+      Object.assign(e.files, { read, write });
+      assert.deepEqual([JSON.parse(disk()), e.files.dirs.get(dir)], [before, state(2)], "换回原来的登录");
+    }
     e.launcher.candidates = [];
     await rejects(createSwitcher(e.deps).switchTo("800000001", { biz }), "GAME_PATH_UNKNOWN");
-    ok("HoYoverse 版：写不了登录文件夹、找不到游戏时，照实说原因，不说成“没恢复”");
+    ok("HoYoverse 版：写不了登录文件夹、找不到游戏时，照实说原因，不说成“没恢复”；刚写完读不了也会换回去");
   }
   {
     // 设置的那份游戏在移动硬盘上，没插；另外探测到一份旧的，里面是早先登过的别的号

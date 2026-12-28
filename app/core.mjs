@@ -104,8 +104,11 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
   };
   // 写登录态失败：原因说得清的（写不了文件夹、找不到游戏）用它自己的错误码。rolled_back：现在是不是和动手之前一样
   const writeFailed = (what, e, rolledBack) => new AccountError(e instanceof AccountError ? e.code : "REGISTRY_WRITE_FAILED", `${what}：${e.message}`, { ...e.details, rolled_back: rolledBack });
-  // 一个字节都没写进去的，不用再写一遍：写不了的地方，回滚也一样写不了
-  const putBack = async (g, biz, data, before) => { if (!isDeepStrictEqual(await login.raw(g, biz, data), before)) await login.restore(g, biz, data, before); };
+  // 一个字节都没写进去的，不用再写一遍：写不了的地方，回滚也一样写不了。读不出来就当变了，照样写回去
+  const putBack = async (g, biz, data, before) => {
+    const same = await login.raw(g, biz, data).then((x) => isDeepStrictEqual(x, before), () => false);
+    if (!same) await login.restore(g, biz, data, before);
+  };
   const find = (data, ref, biz) => {
     const hits = data.accounts.filter((a) => a.id === ref || ((!biz || a.game_biz === biz) && a.alias === ref));
     if (hits.length > 1) throw new AccountError("AMBIGUOUS", `“${ref}”对上了多个账号，请用 id 或加上 --game`);
