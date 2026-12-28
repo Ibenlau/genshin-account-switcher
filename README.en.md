@@ -19,7 +19,7 @@ This project is not affiliated with miHoYo or HoYoverse.
 
 ## Install
 
-Install from source with a few commands in PowerShell.
+A few commands in PowerShell will do.
 
 1. Click **Code → Download ZIP** at the top right of this page and extract it.
 2. In the extracted folder (the one that contains `tools`), hold Shift, right-click and choose “Open in Terminal”.
@@ -68,7 +68,7 @@ Turn off the option that skips permission prompts at the bottom of the switcher 
 
 Open an [issue](https://github.com/Ibenlau/genshin-account-switcher/issues); everyone can read it. **Never post any file from the `data` folder**, and don't post UIDs, phone numbers or email addresses.
 
-Switching on the miHoYo version is used the most. The global version and adding accounts have been tried less in the real game, and the check for other desktops has only been tested offline, so reports on these are especially welcome.
+Reports about the global version and multiple desktops are just as welcome.
 
 ## License
 
