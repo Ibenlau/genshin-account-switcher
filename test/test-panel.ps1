@@ -345,6 +345,12 @@ try {
     [IO.File]::WriteAllText((Join-Path $Dir 'entered'), '')
     Wait-Idle 'added'
     Assert ($ui.Status.Text -eq (T 'done.added' @{ name = 'Delta' })) 'added after the right account entered'
+    # nobody can tell which account it is: HoYoverse opens with it still signed in, so say to log out of it first
+    Reset-To @{ current = 'unsure' }
+    Click $ui.AddBtn; $ui.AskInput.Text = 'Delta'; Click-Answer 1
+    Wait-Until 'unsure question' { (Test-Asking) -and $ui.AskText.Text -eq (T 'unsureTextKeep') }
+    Save-Shot '21-unsure-add-hoyoverse'
+    Click-Answer 0; Wait-Idle 'cancelled'
     Write-Output 'PASS add, HoYoverse'
     Click $ui.TabCn; Wait-Idle 'cn'
     Assert ((Read-Pref).game -eq 'hk4e_cn') 'second tab is opened again next time'

@@ -12,6 +12,7 @@ import { ControlError, attachGame, controlPipe, createBetterGi } from "../app/be
 import { AccountError, createSwitcher } from "../app/core.mjs";
 import { createJobs, withAttach } from "../app/mcp-tools.mjs";
 import { verifyStore } from "../app/verify.mjs";
+import { bgiHere } from "../app/win.mjs";
 import { NODE, REPO, install, said } from "../tools/install.mjs";
 import { A, B, fakeEnv, login, rejects } from "./test-fake.mjs";
 
@@ -145,6 +146,9 @@ async function verifyTests(ok, tmp) {
     assert.throws(() => execFileSync(process.execPath, [cli, "verify", "--store", dir], { stdio: "pipe" }), (x) => x.status === 1 && JSON.parse(x.stdout).usable === 0);
     const noShell = ["--import", 'data:text/javascript,process.env.SystemRoot="C:/no-such-dir"']; // 从这里找 powershell.exe
     assert.throws(() => execFileSync(process.execPath, [...noShell, cli, "verify", "--store", dir], { stdio: "pipe" }), (x) => JSON.parse(x.stdout).error.code === "HELPER_FAILED", "PowerShell 起不来");
+    // 别的命令先查执行器任务，也要说得清
+    const query = `const { winTasks } = await import(${JSON.stringify(pathToFileURL(join(REPO, "app", "win.mjs")).href)}); await winTasks.query("x").catch((e) => console.log(e.code))`;
+    assert.equal(execFileSync(process.execPath, [...noShell, "--input-type=module", "-e", query], { encoding: "utf8" }).trim(), "HELPER_FAILED");
     assert.throws(() => execFileSync(process.execPath, [cli, "verify"], { stdio: "pipe" }), (x) => JSON.parse(x.stdout).error.code === "NOT_INSTALLED");
     assert.equal(readFileSync(file, "utf8"), before);
   }
@@ -196,6 +200,8 @@ async function attachTests(ok, tmp) {
     assert.deepEqual([await bgi.attach(), await bgi.inFront(), seen], [{ attached: true }, true, [[2, "game.attach"], [2, "frame"]]]);
     await new Promise((r) => server.close(r));
 
+    const kinds = (main, pids) => bgiHere(async () => main, async () => pids);
+    assert.deepEqual([await kinds(true, [7]), await kinds(false, [7]), await kinds(false, [])], [[false], [true, false], []]);
     // 桌面分身里的 BetterGI 用自己的管道名。here：这个桌面上该连哪几份，见 win.mjs 的 bgiHere
     const open = async (child, code) => { // code：不给就是连得上
       const s = createServer((c) => c.once("data", (d) => {

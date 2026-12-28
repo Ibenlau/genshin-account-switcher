@@ -219,11 +219,11 @@ HoYoverse 版加 `--game hk4e_global`，`<账号>` 写 id 或备注名都行；�
 | `LOGIN_FILES_INVALID` | HoYoverse 版：登录记录的文件夹不对劲（有不能用的文件名，或者超过 10 MB，正常只有几十 KB），没有继续 |
 | `SWITCH_IN_PROGRESS` | 另一条保存、切换、加号或启动命令正在跑（包括停在权限框上的、加号时等你登录的），等它做完再试；不想加了，关掉游戏就会取消 |
 | `CREDENTIAL_DECRYPT_FAILED` | 解不开，或者解出来校验不过（多半是换了电脑或 Windows 用户），重新登录后用 `--update` 覆盖 |
-| `HELPER_FAILED` | 解密用的 PowerShell 没起来或没答复，不是号坏了；存下的号没有动，再试一次，一直这样多半是杀毒软件或系统策略拦了它 |
+| `HELPER_FAILED` | 切号要用的 PowerShell 没起来或没答复，不是号坏了；存下的号没有动，再试一次，一直这样多半是杀毒软件或系统策略拦了它 |
 | `REGISTRY_WRITE_FAILED` | 写登录状态失败，`details.rolled_back` 说明现在是不是和切换前一样（写到一半才失败的其他错误码也会带） |
 | `STORE_WRITE_FAILED` | 账号库存不了（磁盘满、文件被占用），登录状态没有改动 |
 | `STORE_BROKEN` | 账号库 `data\accounts.json` 读不了，所有号都用不了；文件没有动，先别删：有备份就换回去，没有就把它改个名字，再重新存号 |
-| `ACCOUNT_PROTECTED` | 这个号开了保护，AI 或 `--lab` 不能动它，什么也没改；请你自己在切号窗口里操作；`details.unknown_login` 是 `true` 时是认不出现在登的是谁，可能就是开了保护的号，先进一次大世界再存 |
+| `ACCOUNT_PROTECTED` | 这个号开了保护，AI 或 `--lab` 不能动它，什么也没改；请你自己在切号窗口里操作；`details.unknown_login` 是 `true` 时是认不出现在登的是谁，可能就是开了保护的号，先进一次大世界再存；`details.protected_without_uid` 也是 `true` 时进了也分不清，先给开了保护的那个号补上 UID，见“账号保护” |
 | `ALREADY_SAVED` | `--update` 时，现在登录的是另一条已经存过的号，没有覆盖 |
 | `RUNNER_POINTS_ELSEWHERE` | 账号执行器归另一个文件夹里的切号器用（`details.points_to`），请到那边切号，见上面 |
 | `RUNNER_NOT_ENABLED` | 应用商店版客户端里没启用账号执行器，或者它指向的位置不对，见上面 |

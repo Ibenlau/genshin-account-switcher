@@ -553,6 +553,8 @@ if (process.platform === "win32") {
     for (const lang of Object.keys(texts)) assert.ok(texts[lang][`err.${code}`], `${lang} 没有 ${code}`);
     assert.ok(!/[\u4e00-\u9fff]/.test(texts.en[`err.${code}`]) && doc.includes(`\`${code}\``), code);
   }
+  // 这几种会接在“已切到……，但游戏没启动：”后面，不能又说号没切
+  for (const code of ["INVALID_EXE_PATH", "GAME_PATH_UNKNOWN", "LAUNCH_CANCELLED", "LAUNCH_UNCONFIRMED"]) for (const t of Object.values(texts)) assert.doesNotMatch(t[`err.${code}`], /没有切|没切|not switched/, code);
   ok("窗口里会碰到的错误，两种语言都有说法，说明书里也查得到");
   if (process.platform === "win32") {
     const out = execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", join(here, "test-panel.ps1"), "-Node", process.execPath, "-Dir", join(tmp, "panel")], { encoding: "utf8", timeout: 180_000 });

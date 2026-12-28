@@ -13,6 +13,11 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "win-accounts.ps1")
 /** 马上能做完的，都交给一直开着的那个：等游戏退出、等用户登录时要反复查进程 */
 const quick = createPsWorker(SCRIPT);
 
+// 助手自己没起来、没答复（ps.mjs 里都以“PowerShell ”开头），不等于这份解不开、任务没了。只用在最先碰到它的两处：查执行器任务、解密
+const helperFailed = (e) => {
+  throw e.message.startsWith("PowerShell ") ? new AccountError("HELPER_FAILED", `切号要用的 PowerShell 没起来或没答复，存下的号没有动，稍后再试一次；一直这样，多半是杀毒软件或系统策略拦了它（${e.message}）`) : e;
+};
+
 /** 要等用户点权限框、等窗口出来的，单独开一个，免得挡住上面那个 */
 async function ps(action, input, timeoutMs = 30_000) {
   const { stdout } = await runPs(["-File", SCRIPT, "-Action", action], { input: asciiJson(input), timeoutMs });
@@ -229,7 +234,7 @@ export const createStart = ({ games = uacFreeGames, run = taskRun, status = task
 
 // 这个桌面上的 BetterGI 用哪几种管道名（bettergi.mjs 的 child），按顺序试。主桌面的是普通的；桌面分身里的带 .child；远程桌面里的也是普通的。
 // 不在主桌面、这个桌面上又没开 BetterGI 时一个都不连：普通那个会连到主桌面那份，它看不到这边的游戏，只会一直等
-export const bgiHere = async () => (await onConsole() ? [false] : (await winProcess.running("BetterGI")).length ? [true, false] : []);
+export const bgiHere = async (main = onConsole, running = winProcess.running) => (await main() ? [false] : (await running("BetterGI")).length ? [true, false] : []);
 
 export const winLauncher = {
   // 候选路径：① 游戏上次运行时日志里记的本体目录（最准）；② 官方启动器（国服米哈游启动器、国际服 HoYoPlay）安装目录下的默认游戏目录。是否存在由调用方核对
@@ -258,7 +263,7 @@ export const winLauncher = {
 export const winTasks = {
   // 祖先进程里有 MSIX 包身份就返回包名：这时注册表是私有副本
   async isolation() { return (await quick("isolation")).package ?? null; },
-  query: (name) => quick("task-query", { name }),
+  query: (name) => quick("task-query", { name }).catch(helperFailed),
   run: taskRun,
   installRunner: (name, { node, script }) => ps("runner-install", { name, node, script }),
   uninstallRunner: (name) => ps("runner-uninstall", { name }),
@@ -269,10 +274,5 @@ export const winTasks = {
 // DPAPI，作用域是当前 Windows 用户：换电脑、换用户都解不开
 export const dpapi = {
   async protect(bytes) { return Buffer.from((await quick("protect", { b64: bytes.toString("base64") })).b64, "base64"); },
-  // 助手自己没起来、没答复（ps.mjs 里都以“PowerShell ”开头），不等于这份解不开
-  async unprotect(bytes) {
-    try { return Buffer.from((await quick("unprotect", { b64: bytes.toString("base64") })).b64, "base64"); } catch (e) {
-      throw e.message.startsWith("PowerShell ") ? new AccountError("HELPER_FAILED", `解密用的 PowerShell 没起来或没答复，存下的号没有动，稍后再试一次；一直这样，多半是杀毒软件或系统策略拦了它（${e.message}）`) : e;
-    }
-  },
+  async unprotect(bytes) { return Buffer.from((await quick("unprotect", { b64: bytes.toString("base64") }).catch(helperFailed)).b64, "base64"); },
 };

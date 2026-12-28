@@ -230,8 +230,10 @@ function Show-AskClose($Ctx) {
 # $Unsure: nobody can tell which account is signed in. Saving would be refused, so it is not offered
 function Show-AskUnsaved($Ctx, [bool]$Unsure) {
     $buttons = @(@((T 'cancel'), 'Btn', $null), @((T 'unsavedDrop'), 'Danger', { param($c) $c.Flags += '--discard-unsaved'; & $c.Again $c }))
-    if ($Unsure) { Show-Ask (T 'unsureTitle') (T 'unsureText') $Ctx $buttons; return }
-    Show-Ask (T 'unsavedTitle') $(if ($Ctx.Who) { Get-AddText 'unsavedText' } else { T 'unsavedText' }) $Ctx ($buttons + , @((T 'unsavedSave'), 'Primary', { param($c) Show-SaveCurrent $c }))
+    $key = $(if ($Unsure) { 'unsureText' } else { 'unsavedText' })
+    $text = $(if ($Ctx.Who) { Get-AddText $key } else { T $key }) # Who: adding or signing in again
+    if ($Unsure) { Show-Ask (T 'unsureTitle') $text $Ctx $buttons; return }
+    Show-Ask (T 'unsavedTitle') $text $Ctx ($buttons + , @((T 'unsavedSave'), 'Primary', { param($c) Show-SaveCurrent $c }))
 }
 # true when the error was turned into a question
 function Resolve-ByAsking($e, $Ctx) {
