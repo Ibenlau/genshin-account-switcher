@@ -159,9 +159,11 @@ function Show-Accounts {
         $tb.Text = T 'empty'; $tb.TextWrapping = 'Wrap'; $tb.TextAlignment = 'Center'; $tb.Margin = '20,60,20,20'; $tb.Foreground = Get-Brush '#9E000000'; $tb.LineHeight = 24
         [void]$ui.List.Children.Add($tb)
     }
-    if ($script:data.current.state -eq 'unsaved') {
-        $ui.BannerText.Text = T 'unsavedBanner'
+    $state = $script:data.current.state
+    if (@('unsaved', 'unsure') -contains $state) {
+        $ui.BannerText.Text = T "${state}Banner"
         $ui.BannerBtn.Content = T 'save'
+        $ui.BannerBtn.Visibility = $(if ($state -eq 'unsaved') { 'Visible' } else { 'Collapsed' }) # unsure: saving would be refused
         $ui.Banner.Visibility = 'Visible'
     }
 }
@@ -225,16 +227,16 @@ function Show-AskClose($Ctx) {
         param($c) $c.Flags += '--force-close'; & $c.Again $c
     }))
 }
-function Show-AskUnsaved($Ctx) {
-    Show-Ask (T 'unsavedTitle') $(if ($Ctx.Who) { Get-AddText 'unsavedText' } else { T 'unsavedText' }) $Ctx @(
-        @((T 'cancel'), 'Btn', $null),
-        @((T 'unsavedDrop'), 'Danger', { param($c) $c.Flags += '--discard-unsaved'; & $c.Again $c }),
-        @((T 'unsavedSave'), 'Primary', { param($c) Show-SaveCurrent $c }))
+# $Unsure: nobody can tell which account is signed in. Saving would be refused, so it is not offered
+function Show-AskUnsaved($Ctx, [bool]$Unsure) {
+    $buttons = @(@((T 'cancel'), 'Btn', $null), @((T 'unsavedDrop'), 'Danger', { param($c) $c.Flags += '--discard-unsaved'; & $c.Again $c }))
+    if ($Unsure) { Show-Ask (T 'unsureTitle') (T 'unsureText') $Ctx $buttons; return }
+    Show-Ask (T 'unsavedTitle') $(if ($Ctx.Who) { Get-AddText 'unsavedText' } else { T 'unsavedText' }) $Ctx ($buttons + , @((T 'unsavedSave'), 'Primary', { param($c) Show-SaveCurrent $c }))
 }
 # true when the error was turned into a question
 function Resolve-ByAsking($e, $Ctx) {
     if ($e.code -eq 'GAME_RUNNING' -and $Ctx.Flags -notcontains '--force-close') { Show-AskClose $Ctx; return $true }
-    if ($e.code -eq 'UNSAVED_LOGIN' -and $Ctx.Flags -notcontains '--discard-unsaved') { Show-AskUnsaved $Ctx; return $true }
+    if ($e.code -eq 'UNSAVED_LOGIN' -and $Ctx.Flags -notcontains '--discard-unsaved') { Show-AskUnsaved $Ctx ($e.details.unsure -eq $true); return $true }
     return $false
 }
 

@@ -1,11 +1,11 @@
 // 多账号切换的核心逻辑。注册表、进程、加密、存储都由调用方注入，这里不碰系统，Linux 上也能测。
 // 第 1 期只做“注册表登录态原样快照、写回”；auth_mode 留给第 2 期的通行证票据。
 import { createHash, randomUUID } from "node:crypto";
-import { AccountError, accountProtected, unsavedLogin } from "./errors.mjs";
+import { AccountError, accountProtected, uidUnsure, unsavedLogin } from "./errors.mjs";
 import { createLogin } from "./login.mjs";
-import { encodeUid, loggedOutSinceEnter, loginMarks, readUid, uidInfoOutdated } from "./uid.mjs";
+import { encodeUid, judgeLogs, loggedOutSinceEnter, loginMarks, readUid, uidInfoOutdated } from "./uid.mjs";
 
-export { AccountError, encodeUid, loggedOutSinceEnter, loginMarks, uidInfoOutdated };
+export { AccountError, encodeUid, judgeLogs, loggedOutSinceEnter, loginMarks, uidInfoOutdated };
 
 // 加游戏、加区服只加一行。登录态的位置：adl 是注册表里的值名，loginDir 是游戏目录下的文件夹，二选一（见 login.mjs）。
 // uid/uidType：切号时顺带写回的 Last UID 键（binary_utf8_null：UTF-8 文本以 \0 结尾；dword；none）。
@@ -50,8 +50,8 @@ export function summary(a, currentId) {
 //       proc.running(name) → pid[]；proc.close(name, biz) → {method:'none'|'graceful'|'forced', via, note?}，用户取消提权时抛 CLOSE_CANCELLED
 //       proc.elsewhere(name) → pid[]：同一个 Windows 用户在别的桌面、子会话里开着的。登录态是共用的，所以也不能动，但这边关不了它
 //       cipher.protect/unprotect(Buffer) → Buffer
-//       uidHint.lastLogin(game) → {text, mtimeMs, loggedOut, outdated}：游戏记下的最近登录 UID、文件修改时间、
-//         从游戏日志看出来的两种认不准的情况（见 uid.mjs）；读不到是 null
+//       uidHint.lastLogin(game) → {text, mtimeMs, loggedOut, outdated, unproven}：游戏记下的最近登录 UID、文件修改时间、
+//         从游戏日志看出来的几种认不准的情况（见 uid.mjs 的 judgeLogs）；读不到是 null
 //       store.load() → {accounts:[], profiles?:{}, marks?:{}, last_switch?:{}}；store.save(data)；store.lock()、store.launchLock() → release()，占用时抛 SWITCH_IN_PROGRESS
 //       launcher.detect(game) → 候选的游戏本体路径[]；launcher.exists(path)；launcher.start({exe,args,cwd,biz}) → {via, note?}，用户取消提权时抛 LAUNCH_CANCELLED
 //       files.read(dir)、files.write(dir, entries)：登录态是文件夹的区服用，见 login.mjs
@@ -164,7 +164,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     // not_entered：切到 expected 以后还没进过游戏，登录态被游戏刷新了；切号时直接换掉，不拦
     if (expected) return { state: "not_entered", expected: summary(expected), fingerprint: fp.slice(0, 8), detected_uid: null, ...base };
     // logged_out：在游戏里退出登录后没再进游戏，认不出是哪个号；切号时直接换掉，不拦
-    // unsure：同一局里换过号，认不准是哪个；切号、加号时当成没存过的号先问
+    // unsure：同一局里换过号、或者连着两局没进大世界，认不准是哪个；切号、加号时当成没存过的号先问
     return { state: loggedOut ? "logged_out" : unsure ? "unsure" : "unsaved", fingerprint: fp.slice(0, 8), detected_uid: uid, ...base };
   }
 
@@ -196,7 +196,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       // 工具改过注册表之后游戏还没重写过 UidInfo 时，uidOf 给 null；已有记录的 UID 也不拿它覆盖
       const { uid: detected, unsure } = await uidOf(g, gameBiz, data);
       if (unsure && !explicitUid && !data.accounts.some((x) => x.game_biz === gameBiz && x.fingerprint === fp)) {
-        throw new AccountError("UID_UNSURE", "这次开游戏以后换过号，认不准现在是哪个号，没有存。关掉游戏，重新打开并进到大世界，再存一次");
+        throw uidUnsure();
       }
       if (expectUid && detected !== expectUid) throw new AccountError("UID_MISMATCH", `现在登录的不是 UID ${expectUid}，没有存`, { logged_in_uid: detected, expected_uid: expectUid });
       const t = now();

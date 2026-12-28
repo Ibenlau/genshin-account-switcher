@@ -19,7 +19,11 @@ export const loginFilesDenied = (dir) => {
     + "不要用管理员身份运行切号工具或 AI 客户端，也不要放开整个游戏目录的权限", { system_dir: system });
 };
 
-// 当前登录的号没存过，先问用户。why：继续的话它会怎样。unsure：同一局里换过号，这时候存也会被拒，要先重开游戏
+// 认不准现在是哪个号的两种原因，见 uid.mjs。不分开说：做法一样
+const UNSURE = "最近两次开游戏都没进大世界，或者这次开游戏以后换过号，认不准现在是哪个号";
+export const uidUnsure = () => new AccountError("UID_UNSURE", `${UNSURE}，没有存。关掉游戏，重新打开并进到大世界，再存一次`);
+// 当前登录的号没存过，先问用户。why：继续的话它会怎样。unsure：认不准是哪个号，这时候存也会被拒，要先重开游戏；
+// 也写进 details，切号窗口据此不给“先存下来”
 export const unsavedLogin = (why, unsure, details) => new AccountError("UNSAVED_LOGIN", unsure
-  ? `这次开游戏以后换过号，认不准现在是哪个号，${why}要留就关掉游戏，重新打开并进到大世界，认出来以后再来一次；确定不要它再加 --discard-unsaved`
-  : `当前登录的号还没保存过（多半是在游戏里新登的号），${why}要留就先存下来（capture）；确定不要它再加 --discard-unsaved`, details);
+  ? `${UNSURE}，${why}要留就关掉游戏，重新打开并进到大世界，认出来以后再来一次；确定不要它再加 --discard-unsaved`
+  : `当前登录的号还没保存过（多半是在游戏里新登的号），${why}要留就先存下来（capture）；确定不要它再加 --discard-unsaved`, { ...details, unsure });

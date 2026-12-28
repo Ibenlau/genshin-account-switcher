@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs, { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
-import { GAMES, createSwitcher, loggedOutSinceEnter, sha256, uidInfoOutdated } from "../app/core.mjs";
+import { GAMES, createSwitcher, encodeUid, loggedOutSinceEnter, sha256, uidInfoOutdated } from "../app/core.mjs";
 import { poll, request, serve } from "../app/runner.mjs";
 import { fileStore, writeAtomic } from "../app/store.mjs";
 import { A, B, B2, C, adlNow, fakeEnv, login, loginOnly, rejects, sleep } from "./test-fake.mjs";
@@ -259,8 +259,41 @@ async function reloginTests(ok, tmp) {
       const { loggedOut, outdated } = await winUidHint.lastLogin(GAMES.hk4e_cn);
       assert.deepEqual([loggedOut, outdated], [loggedOutSinceEnter(log), uidInfoOutdated(log)], "日志很长时从末尾一块一块往前找，结论和看整份一样");
     }
+
+    // 换了号没进大世界就关，再开一局还是没进：两份日志都证明不了是谁，UidInfo.txt（和 Last UID）还是旧号的
+    for (const biz of Object.keys(GAMES)) {
+      const g = GAMES[biz], keeps = Boolean(g.loginDir), exe = `D:\\G\\${g.exe}`, folder = join("D:/G", g.loginDir ?? "");
+      const cache = join(process.env.USERPROFILE, "AppData", "LocalLow", g.cacheDir), log = join(cache, "output_log.txt");
+      const gout = keeps ? "LogoutWithConfirm: Confirm logout\n" : out;
+      for (const [name, sessions, old] of [
+        ["登录界面换号", [gout, ""], "甲"], ["退出登录后没登", [enter(T) + gout, "", ""], "甲"], ["同一个号两局没进", ["", ""], "甲"],
+        ...(keeps ? [["先后进过甲、乙，再换号", [enter(T) + gout + enter(T + 9) + gout, ""], "乙"]] : []),
+      ]) {
+        const dir = join(tmp, `unproven-${biz}-${name}`), e = fakeEnv(dir), s = createSwitcher({ ...e.deps, uidHint: winUidHint, now: () => new Date().toISOString() });
+        Object.assign(e.launcher, { candidates: [exe], files: new Set([exe]) });
+        const put = (bytes) => (keeps ? e.files.dirs.set(folder, [{ name: "x", bytes }]) : loginOnly(e, bytes));
+        const lastUid = (uid) => e.values.set(`${g.key}|${g.uid}`, encodeUid(g.uidType, uid));
+        mkdirSync(cache, { recursive: true });
+        const session = (text) => { if (existsSync(log)) renameSync(log, `${log}.last`); writeFileSync(log, text); };
+        for (const [alias, uid, bytes] of [["丙", "100000003", C], ["乙", "100000002", B2], ["甲", "100000001", A]]) {
+          session(enter(T)); writeFileSync(join(cache, "UidInfo.txt"), uid); lastUid(uid); put(bytes);
+          await s.capture({ biz, alias });
+        }
+        const saved = () => JSON.parse(readFileSync(join(dir, "accounts.json"), "utf8")).accounts.find((a) => a.alias === old).fingerprint, before = saved();
+        for (const text of sessions) session(text);
+        if (old === "乙") lastUid("100000002");
+        put(B); // 存过的都不是这一份
+        const c = await s.current(biz);
+        assert.deepEqual([c.state, c.account, (await s.list(biz)).some((a) => a.is_current)], ["unsure", undefined, false], `${biz} ${name}`);
+        await assert.rejects(s.switchTo("丙", { biz }), (x) => x.code === "UNSAVED_LOGIN" && x.details.unsure === true && /最近两次开游戏都没进大世界/.test(x.message));
+        await assert.rejects(s.capture({ biz }), (x) => x.code === "UID_UNSURE" && /最近两次开游戏都没进大世界/.test(x.message));
+        assert.equal(saved(), before, `${biz} ${name}：旧号的存档没动`);
+        session(enter(T)); writeFileSync(join(cache, "UidInfo.txt"), "100000001"); lastUid("100000001"); // 照提示进一次大世界，就认得出了
+        assert.equal((await s.switchTo("丙", { biz })).refreshed, "甲");
+      }
+    }
   } finally { if (home === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = home; }
-  ok("同一局里换过号：不管本机和服务器的钟差多少，都不会把新号存进旧号的记录");
+  ok("同一局里换过号、连着两局没进大世界：两个区服都说认不准，不会把新号存进旧号的记录");
 }
 
 export async function runSafetyTests(ok, tmp) {

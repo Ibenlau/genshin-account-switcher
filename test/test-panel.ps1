@@ -179,6 +179,22 @@ try {
     Assert ($calls[-1] -match '^\["switch","a"' -and $calls[-1] -notmatch 'discard') 'goes on switching after saving'
     Write-Output 'PASS unsaved login'
 
+    # nobody can tell which account it is: saving would be refused too, so it is not offered anywhere
+    foreach ($add in $false, $true) {
+        Reset-To @{ current = 'unsure' }
+        Assert ($ui.Banner.Visibility -eq 'Visible' -and $ui.BannerText.Text -eq (T 'unsureBanner') -and $ui.BannerBtn.Visibility -eq 'Collapsed') 'banner says why, without a save button'
+        Assert (-not @($ui.List.Children | Where-Object { $_.FindName('BadgeText').Text -eq (T 'current') }).Count) 'no account is marked as current'
+        if ($add) { Click $ui.AddBtn; $ui.AskInput.Text = 'Gamma'; Click-Answer 1; [IO.File]::WriteAllText((Join-Path $Dir 'entered'), '') } else { Click (Get-Go 0) }
+        Wait-Until 'unsure question' { (Test-Asking) -and $ui.AskText.Text -eq (T 'unsureText') }
+        if (-not $add) { Save-Shot '20-unsure-question' }
+        Assert (($ui.AskButtons.Children | ForEach-Object { $_.Content }) -join '|' -eq (((T 'cancel'), (T 'unsavedDrop')) -join '|')) 'no way to save now'
+        Click-Answer 1; Wait-Idle 'go on without it'
+        Assert ((Get-Calls)[-1] -match '"--discard-unsaved"') 'goes on only after choosing it'
+    }
+    Reset-To @{ current = 'unsaved' }
+    Assert ($ui.BannerBtn.Visibility -eq 'Visible' -and $ui.BannerText.Text -eq (T 'unsavedBanner')) 'the save button is back'
+    Write-Output 'PASS unsure login'
+
     # adding: progress shown, done when the user is in the game
     Reset-To @{}
     Click $ui.AddBtn

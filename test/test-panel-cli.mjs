@@ -19,7 +19,7 @@ const find = (id) => s.accounts.find((a) => a.id === id);
 const save = () => { const tmp = `${file}.${process.pid}`; writeFileSync(tmp, JSON.stringify(s)); renameSync(tmp, file); };
 const fail = (code, details) => { console.log(JSON.stringify({ error: { code, message: code, details } })); process.exit(1); };
 const guard = () => {
-  if (s.current === "unsaved" && !has("--discard-unsaved")) fail("UNSAVED_LOGIN");
+  if (["unsaved", "unsure"].includes(s.current) && !has("--discard-unsaved")) fail("UNSAVED_LOGIN", { unsure: s.current === "unsure" });
   if ((s.running || s.other) && !has("--force-close")) fail("GAME_RUNNING");
   s.other = null; // 两个区服只开一个
 };

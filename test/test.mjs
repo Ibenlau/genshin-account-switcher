@@ -23,6 +23,7 @@ import { runFilesTests } from "./test-files.mjs";
 import { runGuardTests } from "./test-guard.mjs";
 import { runSafetyTests } from "./test-safety.mjs";
 import { runMcpTests } from "./test-mcp.mjs";
+import { runModelTests } from "./test-model.mjs";
 import { runSingleTests } from "./test-single.mjs";
 import { runUacTests } from "./test-uac.mjs";
 import { A, B, B2, C, adlNow, fakeEnv, g, login, loginOnly, logoutLoginOnly, rejects, sleep } from "./test-fake.mjs";
@@ -543,8 +544,8 @@ if (process.platform === "win32") {
   ok("切号窗口：两种语言的条目和占位符一致");
   if (process.platform === "win32") {
     const out = execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", join(here, "test-panel.ps1"), "-Node", process.execPath, "-Dir", join(tmp, "panel")], { encoding: "utf8", timeout: 180_000 });
-    assert.equal(out.match(/^PASS /gm)?.length, 16, out);
-    ok("切号窗口：只开一个、切换、连上 BetterGI、先问再关游戏、没存的号、加号、登错号、改名删除、账号保护、报错、免 UAC、另一个区服开着、首次打开存入当前的号、区服和语言");
+    assert.equal(out.match(/^PASS /gm)?.length, 17, out);
+    ok("切号窗口：只开一个、切换、连上 BetterGI、先问再关游戏、没存的号、认不准的号、加号、登错号、改名删除、账号保护、报错、免 UAC、另一个区服开着、首次打开存入当前的号、区服和语言");
   }
 }
 
@@ -553,6 +554,7 @@ await runSingleTests(ok, tmp);
 await runFilesTests(ok, tmp);
 await runGuardTests(ok, tmp);
 await runSafetyTests(ok, tmp);
+await runModelTests(ok);
 await runUacTests(ok, tmp);
 await runExportTests(ok, tmp);
 await runMcpTests(ok, tmp);

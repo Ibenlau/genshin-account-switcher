@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { asciiJson, createPsWorker, runPs } from "./ps.mjs";
 import { loginFilesDenied } from "./errors.mjs";
-import { AccountError, loggedOutSinceEnter, loginMarks, uidInfoOutdated } from "./core.mjs";
+import { AccountError, judgeLogs, loginMarks, uidInfoOutdated } from "./core.mjs";
 import { whileBusy } from "./store.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "win-accounts.ps1");
@@ -167,7 +167,7 @@ const marksOf = (file) => {
 };
 
 // 游戏登录时自己写的 UidInfo.txt（LocalLow 下）和它的修改时间，读不到就是 null。
-// loggedOut、outdated：从同目录的游戏日志看出来的，见 uid.mjs（日志读不到当没有）
+// loggedOut、outdated、unproven：从同目录的游戏日志看出来的，见 uid.mjs（日志读不到当没有）
 export const winUidHint = {
   async lastLogin(game) {
     if (!game.cacheDir) return null;
@@ -176,10 +176,7 @@ export const winUidHint = {
       const file = cacheFile(game, "UidInfo.txt");
       hint = { text: readFileSync(file, "utf8"), mtimeMs: statSync(file).mtimeMs };
     } catch { return null; }
-    const marks = marksOf(cacheFile(game, "output_log.txt"));
-    hint.loggedOut = loggedOutSinceEnter(marks);
-    hint.outdated = uidInfoOutdated(marks, marksOf(cacheFile(game, "output_log.txt.last")));
-    return hint;
+    return { ...hint, ...judgeLogs(marksOf(cacheFile(game, "output_log.txt")), () => marksOf(cacheFile(game, "output_log.txt.last"))) };
   },
 };
 

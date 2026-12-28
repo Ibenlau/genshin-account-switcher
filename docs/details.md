@@ -59,7 +59,9 @@ HoYoverse 版不在注册表里，而在游戏目录的 `GenshinImpact_Data\SDKC
   - `clear` 或切号改了注册表，游戏还没重写它
   - 在游戏里退出登录，之后没再进游戏（看同目录的游戏日志 `output_log.txt`）
 - `capture` 时只靠 UID 认出某个号、给的备注名却是另一个，会报 `UID_MATCHES_OTHER`，不静默覆盖
-- 同一局里退出登录、换号再进，游戏不会再更新 `UidInfo.txt`；从游戏日志看出换过号时就不信它：HoYoverse 版改看注册表的 Last UID（和旧的不同才信），米哈游版直接当认不准；认不准时 `current` 报 `unsure`，切号、加号会先问，不会存进任何一个号
+- 同一局里退出登录、换号再进，游戏不会再更新 `UidInfo.txt`；从游戏日志看出换过号时就不信它：HoYoverse 版改看注册表的 Last UID（和旧的不同才信），米哈游版直接当认不准
+- 最近两次开游戏都没进大世界，也当认不准：`UidInfo.txt` 可能停在好几局之前，中间在登录界面换过号也看不出来
+- 认不准时 `current` 报 `unsure`，切号、加号会先问，不会存进任何一个号；要留着现在这个号，就重新打开游戏进一次大世界再来
 
 ## 和游戏里的“切换账号”一起用
 
@@ -79,9 +81,9 @@ HoYoverse 版不在注册表里，而在游戏目录的 `GenshinImpact_Data\SDKC
 1. **游戏目录普通程序也能写时，免 UAC 挡不住 DLL 侧载**：签名只核对游戏本体，不核对旁边的 DLL，恶意程序往游戏目录放一个 DLL，就能跟着游戏拿到管理员权限；HoYoverse 版切号必须能写游戏目录，这个风险去不掉，介意就别启用，详见“免 UAC”
 2. **HoYoverse 版只换通行证，不换服务器**；同一个通行证在亚服、美服、欧服、港澳台服都有角色时，它们共用一份登录，工具不会替你选服务器；切号后，进游戏前先看登录界面上的服务器对不对，不对就自己换
 3. **米哈游版的账号选择框和这个工具二选一**；切号换掉的是整份登录记录，切过以后选择框里只剩当前这个号；靠选择框切号的脚本会找不到别的号，见“和游戏里的‘切换账号’一起用”
-4. **认号靠游戏自己写的文件，不读游戏内存**：用的是 `UidInfo.txt` 和游戏日志 `output_log.txt`，HoYoverse 版还看注册表的 Last UID
+4. **认号靠游戏自己写的文件，不读游戏内存**：用的是 `UidInfo.txt` 和游戏日志 `output_log.txt`、`output_log.txt.last`（上一局的），HoYoverse 版还看注册表的 Last UID
    - 号要进过大世界才认得出 UID，认不准就报 `unsure` 或 `unsaved` 先问你
-   - 日志被清理软件删了，或者游戏改了日志的写法，就看不出“同一局里换过号”，可能认错，所以别清理 `LocalLow` 下的这两个文件
+   - 日志没了会先问你，不会乱认；只删了其中一份，或者游戏改了日志的写法，还是可能认错，所以别清理 `LocalLow` 下的这几个文件
    - 在游戏里换过号的，关掉游戏重新进一次再存
 
 ## 账号保护
@@ -165,7 +167,7 @@ Claude 桌面版这类从微软商店安装的（MSIX）客户端，它启动的
 ```powershell
 function accounts { & "$env:USERPROFILE\Apps\GenshinAccountSwitcher\node\node.exe" "$env:USERPROFILE\Apps\GenshinAccountSwitcher\app\accounts.mjs" @args }
 
-# 当前登录的是哪个号（matched：已经存过；unsaved：没存过；logged_out：在游戏里退出登录了；not_entered：切号后还没进过游戏；empty：没登录）
+# 当前登录的是哪个号（matched：已经存过；unsaved：没存过；unsure：认不准；logged_out：在游戏里退出登录了；not_entered：切号后还没进过游戏；empty：没登录）
 accounts current
 
 # 第一个号：在游戏里登录 A 号、进到游戏里，存下来（UID 会自动读出来，也可以用 --uid 指定）
@@ -222,9 +224,9 @@ HoYoverse 版加 `--game hk4e_global`，`<账号>` 写 id 或备注名都行；�
 | `RUNNER_NOT_ENABLED` | 应用商店版客户端里没启用账号执行器，或者它指向的位置不对，见上面 |
 | `REQUEST_INTERRUPTED` | 账号执行器做到一半被打断（超过 15 分钟时限、关机），不确定做完没有；先用 `current` 看现在是哪个号 |
 | `RUNNER_NOT_RESPONDING` | 账号执行器任务没有响应（被删了或被禁用了），重新启用一次 |
-| `UNSAVED_LOGIN` | `switch`、`add`、`clear` 时当前登录的号还没保存，先 `capture`；确定不要它，可以加 `--discard-unsaved` |
+| `UNSAVED_LOGIN` | `switch`、`add`、`clear` 时当前登录的号还没保存，先 `capture`；`details.unsure` 是 `true` 时是认不准，存不了，做法同 `UID_UNSURE`；确定不要它，可以加 `--discard-unsaved` |
 | `UID_MISMATCH` | `add --update` 或 `capture --update` 时，游戏记下的 UID 不是要覆盖的那个号（登错号了），没有存 |
-| `UID_UNSURE` | 这次开游戏以后在游戏里换过号，认不准现在是哪个，没有存；关掉游戏、重新打开进一次大世界再存 |
+| `UID_UNSURE` | 最近两次开游戏都没进大世界，或者这次开游戏以后换过号，认不准现在是哪个，没有存；关掉游戏、重新打开进一次大世界再存 |
 | `UID_MATCHES_OTHER` | `capture` 时这份登录状态没存过，但 UID 是另一个已存的号，备注名又对不上；是那个号就去掉 `--alias`，是新号就先进游戏再存，确实要覆盖就用 `--update` |
 | `INVALID_EXE_PATH` | 游戏路径不是完整路径、不是游戏本体（比如选了启动器），或者文件不存在 |
 | `GAME_PATH_UNKNOWN` | 没设置游戏路径，也探测不到，用 `profile --exe` 设置 |
