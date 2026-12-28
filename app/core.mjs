@@ -1,7 +1,7 @@
 // 多账号切换的核心逻辑。注册表、进程、加密、存储都由调用方注入，这里不碰系统，Linux 上也能测。
 // 第 1 期只做“注册表登录态原样快照、写回”；auth_mode 留给第 2 期的通行证票据。
 import { createHash, randomUUID } from "node:crypto";
-import { AccountError, accountProtected, uidUnsure, unsavedLogin } from "./errors.mjs";
+import { AccountError, accountProtected, maybeProtected, uidUnsure, unsavedLogin } from "./errors.mjs";
 import { createLogin } from "./login.mjs";
 import { encodeUid, judgeLogs, loggedOutSinceEnter, loginMarks, readUid, uidInfoOutdated } from "./uid.mjs";
 
@@ -200,11 +200,13 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       }
       if (expectUid && detected !== expectUid) throw new AccountError("UID_MISMATCH", `现在登录的不是 UID ${expectUid}，没有存`, { logged_in_uid: detected, expected_uid: expectUid });
       const t = now();
-      let a, byUid = false;
-      if (update) a = find(data, update, gameBiz);
-      else ({ account: a, byUid } = whoIs(data, gameBiz, fp, detected));
+      const seen = whoIs(data, gameBiz, fp, detected); // 现在登的是谁，和 --update 要覆盖谁是两回事
+      const byUid = !update && seen.byUid;
+      let a = update ? find(data, update, gameBiz) : seen.account;
       if (a && a.game_biz !== gameBiz) throw new AccountError("ACCOUNT_NOT_FOUND", `${update} 不是${g.name}的账号`);
-      if (a) allow(a);
+      for (const x of [a, seen.account]) if (x) allow(x);
+      // 认不出现在登的是谁，就可能正是开了保护的那个（刚切过去还没进大世界，或者那条没记 UID）：另存一份、盖到别的号上都等于绕过保护
+      if (guarded && !seen.account && data.accounts.some((x) => x.game_biz === gameBiz && x.protected && (!detected || !x.uid))) throw maybeProtected();
       // 覆盖某个号时，游戏记下的 UID 必须就是它。2026-12-18 实测：重登时扫成了另一个号，差点把那个号的登录存进这条记录
       if (update && a.uid && detected && detected !== a.uid) {
         throw new AccountError("UID_MISMATCH", `现在登录的是 UID ${detected}，不是要覆盖的 UID ${a.uid}，没有存。请登录 UID ${a.uid} 再来`,
@@ -221,8 +223,8 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       if (alias && data.accounts.some((x) => x !== a && x.game_biz === gameBiz && x.alias === alias)) {
         throw new AccountError("ALIAS_TAKEN", `备注名“${alias}”已经有人用了`);
       }
-      const dup = update && data.accounts.find((x) => x !== a && x.game_biz === gameBiz && x.fingerprint === fp);
-      if (dup) throw new AccountError("ALREADY_SAVED", `当前登录态已经存为“${dup.alias}”，不能再覆盖到另一条`);
+      const dup = update && seen.account !== a && seen.account;
+      if (dup) throw new AccountError("ALREADY_SAVED", `现在登录的是已经存过的“${dup.alias}”，不能再覆盖到另一条`);
       const action = a ? "updated" : "created";
       if (!a) {
         a = { id: randomUUID(), game_biz: gameBiz, auth_mode: "registry_snapshot", sort_order: data.accounts.length, created_at: t };

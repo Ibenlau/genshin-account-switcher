@@ -5,6 +5,10 @@ export class AccountError extends Error {
 // 开了保护的号：AI（MCP 工具带 --by-ai）和 --lab 不能切过去、覆盖、修改或删除，只有用户自己能动
 export const accountProtected = (a) => new AccountError("ACCOUNT_PROTECTED",
   `“${a.alias}”已开启保护，禁止 AI 或测试模式自动切换、修改，请由用户在切号窗口手动操作`, { id: a.id, alias: a.alias });
+// 认不出现在登录的是谁，不能一口咬定是开了保护的号，也不说是哪几个号开了保护
+export const maybeProtected = () => new AccountError("ACCOUNT_PROTECTED",
+  "认不出现在登录的是哪个号，而这个区服有开了保护的号，可能就是它，所以 AI 或测试模式不能存，什么也没改；"
+  + "先在游戏里进一次大世界，认得出来了再存；还是不行，就请用户自己在切号窗口里存", { unknown_login: true });
 
 // HoYoverse 版的登录记录在游戏目录的 HoYoPass 文件夹里。装在 Program Files 这类目录时，不管关没关游戏，普通权限都写不进去。
 // 不能教用户用管理员身份跑这些工具，或放开整个游戏目录的权限：那样普通程序就能借它们拿到管理员权限
@@ -21,7 +25,7 @@ export const loginFilesDenied = (dir) => {
 
 // 认不准现在是哪个号的两种原因，见 uid.mjs。不分开说：做法一样
 const UNSURE = "最近两次开游戏都没进大世界，或者这次开游戏以后换过号，认不准现在是哪个号";
-export const uidUnsure = () => new AccountError("UID_UNSURE", `${UNSURE}，没有存。关掉游戏，重新打开并进到大世界，再存一次`);
+export const uidUnsure = () => new AccountError("UID_UNSURE", `${UNSURE}，没有存；关掉游戏，重新打开并进到大世界，再存一次`);
 // 当前登录的号没存过，先问用户。why：继续的话它会怎样。unsure：认不准是哪个号，这时候存也会被拒，要先重开游戏；
 // 也写进 details，切号窗口据此不给“先存下来”
 export const unsavedLogin = (why, unsure, details) => new AccountError("UNSAVED_LOGIN", unsure

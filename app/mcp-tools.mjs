@@ -128,7 +128,7 @@ export const TOOLS = [
   },
   {
     name: "account_add",
-    description: "加新号，只在用户要求时用。会清掉当前登录态（当前号先自动存好，HoYoverse 版不清）、启动游戏，等用户自己登录新号、进到游戏里，再自动存下来；要几分钟，先返回 request，用 account_status 接着等。启动后告诉用户：去游戏里登录新号并进到游戏里，不想加了直接关掉游戏，会换回原来的号；有 tell_user 就照它说。不要替用户输入任何东西。GAME_RUNNING、GAME_ELSEWHERE、UNSAVED_LOGIN、ACCOUNT_PROTECTED 的处理同 account_switch。结果 added 为 true 是存好了；cancelled 用户关了游戏；timed_out 8 分钟没等到；entered_other 是期间进过的别的号；UID_MISMATCH 是登成了别的号、没存，把登录的 UID 告诉用户。",
+    description: "加新号，只在用户要求时用。会清掉当前登录态（当前号先自动存好，HoYoverse 版不清）、启动游戏，等用户自己登录新号、进到游戏里，再自动存下来；要几分钟，先返回 request，用 account_status 接着等。启动后告诉用户：去游戏里登录新号并进到游戏里，不想加了直接关掉游戏，会换回原来的号；有 tell_user 就照它说。不要替用户输入任何东西。GAME_RUNNING、GAME_ELSEWHERE、UNSAVED_LOGIN、ACCOUNT_PROTECTED 的处理同 account_switch；ACCOUNT_PROTECTED 带 details.unknown_login 是认不出现在登的是谁、可能就是开了保护的号，请用户进一次大世界，或自己在切号窗口里存。结果 added 为 true 是存好了；cancelled 用户关了游戏；timed_out 8 分钟没等到；entered_other 是期间进过的别的号；UID_MISMATCH 是登成了别的号、没存，把登录的 UID 告诉用户。",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     props: {
       alias: { type: "string", minLength: 1, description: "新号的备注名，用户起的" },

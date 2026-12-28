@@ -9,7 +9,7 @@ import { createSwitcher, sha256 } from "../app/core.mjs";
 import { loginFilesDenied } from "../app/errors.mjs";
 import { oneDriveRoot } from "../app/onedrive.mjs";
 import { createService } from "../app/service.mjs";
-import { A, B, B2, adlNow, fakeEnv, login, rejects } from "./test-fake.mjs";
+import { A, B, B2, adlNow, fakeEnv, login, loginOnly, logoutLoginOnly, rejects } from "./test-fake.mjs";
 
 async function runnerTests(ok, tmp) {
   const put = (file) => { mkdirSync(join(file, ".."), { recursive: true }); writeFileSync(file, ""); return file; };
@@ -122,6 +122,45 @@ async function protectTests(ok, tmp) {
   ok("账号保护：用户自己照常切、重登、取消、删除；切走时存档照常更新，AI 加号取消后换得回来");
 }
 
+// 认不出现在登的是谁、或者要覆盖到别的号上：AI 都不能借“存当前登录”把开了保护的号的登录另存一份
+async function disguiseTests(ok, tmp) {
+  let n = 0;
+  const cases = async (name, { mainUid = "100000001", altUid = "100000002", setup, save }) => {
+    const dir = join(tmp, `disguise-${n++}`), e = fakeEnv(dir), cli = (...argv) => run(argv, e.deps);
+    login(e, A, mainUid); await cli("capture", "--alias", "主号");
+    login(e, B, altUid); await cli("capture", "--alias", "小号");
+    await cli("edit", "主号", "--protect");
+    await setup(e, cli);
+    const disk = () => readFileSync(join(dir, "accounts.json"), "utf8"), before = disk();
+    await assert.rejects(cli(...addArgv({ save_current: true, ...save })), (x) => x.code === "ACCOUNT_PROTECTED" && (x.details?.alias === "主号" || (!x.message.includes("主号") && /进一次大世界/.test(x.message) && /切号窗口/.test(x.message))), name);
+    assert.equal(disk(), before, name);
+    return cli;
+  };
+  const notEntered = async (e, cli) => { await cli("switch", "主号"); loginOnly(e, B2); };
+  const loggedOut = async (e, cli) => { await cli("switch", "主号"); login(e, A, "100000001"); logoutLoginOnly(e, B2); };
+  const alias = { alias: "x" }, update = { update: "小号" };
+  const mine = await cases("刚切到主号没进大世界，另存", { setup: notEntered, save: alias });
+  assert.equal((await mine("capture", "--alias", "x")).action, "created", "用户自己存不受影响");
+  await cases("退出后在登录界面登回主号，另存", { setup: loggedOut, save: alias });
+  await cases("刚切到主号没进大世界，盖到小号上", { setup: notEntered, save: update });
+  await cases("退出后登回主号，盖到小号上", { setup: loggedOut, save: update });
+  await cases("认得出是主号，盖到没记 UID 的小号上", { altUid: null, setup: async (e) => login(e, B2, "100000001"), save: update });
+  await cases("主号那条没记 UID，进过大世界后另存", { mainUid: null, setup: async (e) => login(e, B2, "100000001"), save: alias });
+  // 认得出是别的号，AI 照常能存；没有开保护的号，认不出也照常能存
+  const e = fakeEnv(join(tmp, "disguise-ok")), cli = (...argv) => run(argv, e.deps), save = (alias) => cli(...addArgv({ save_current: true, alias }));
+  login(e, A, "100000001"); await cli("capture", "--alias", "主号");
+  login(e, B, null);
+  assert.equal((await save("新号")).action, "created");
+  await cli("edit", "主号", "--protect");
+  login(e, B2, "100000003");
+  assert.equal((await save("另一个")).action, "created");
+  // 用户自己也不能把已经存过的号盖到另一条上：那条会变成同一个号，原来的登录就没了
+  login(e, A, "100000001");
+  login(e, B2, "100000001");
+  await rejects(cli("capture", "--update", "新号"), "ALREADY_SAVED");
+  ok("账号保护：认不出现在登的是谁时，AI 不能把它另存、也不能盖到别的号上；用户自己不受影响");
+}
+
 async function oneDriveTests(ok, tmp) {
   const env = { OneDrive: "D:\\同步盘", OneDriveCommercial: "E:\\Work Files\\" };
   for (const [dir, want] of [
@@ -153,5 +192,6 @@ async function oneDriveTests(ok, tmp) {
 export async function runGuardTests(ok, tmp) {
   await runnerTests(ok, tmp);
   await protectTests(ok, tmp);
+  await disguiseTests(ok, tmp);
   await oneDriveTests(ok, tmp);
 }
