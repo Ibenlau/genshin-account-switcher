@@ -346,6 +346,12 @@ async function reloginTests(ok, tmp) {
         assert.equal(saved(), before, `${biz} ${name}：旧号的存档没动`);
         session(enter(T)); writeFileSync(join(cache, "UidInfo.txt"), "100000001"); lastUid("100000001"); // 照提示进一次大世界，就认得出了
         assert.equal((await s.switchTo("丙", { biz })).refreshed, "甲");
+        // 工具切过去以后连着两局没进大世界：知道是谁，照旧直接换，不问
+        for (const text of ["", ""]) session(text);
+        put(Buffer.from("游戏刷新过的登录"));
+        const after = await s.current(biz);
+        assert.deepEqual([after.state, after.expected?.alias], ["not_entered", "丙"], `${biz} ${name}`);
+        assert.equal((await s.switchTo("乙", { biz })).discarded_unsaved.reason, "not_entered");
       }
     }
   } finally { if (home === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = home; }
