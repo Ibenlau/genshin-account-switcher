@@ -26,7 +26,7 @@ A few commands in PowerShell will do.
 3. Download the official Node.js executable. It has to be this version; the setup checks it:
 
    ```powershell
-   Invoke-WebRequest https://nodejs.org/dist/v26.15.0/win-x64/node.exe -OutFile node.exe
+   curl.exe -Lo node.exe https://nodejs.org/dist/v26.15.0/win-x64/node.exe
    ```
 
 4. Install:
@@ -39,7 +39,13 @@ A few commands in PowerShell will do.
 
 Don't install it in AppData, OneDrive or the source folder; the setup refuses that. You can delete the extracted source afterwards.
 
-**To update**, close the switcher window, download the new source and repeat steps 1 to 4. Your saved accounts are not touched.
+**To update**, close the switcher window and any AI client connected to it. Download the new source and open a terminal there (steps 1 and 2), then run this. Your saved accounts are not touched.
+
+```powershell
+& "$env:USERPROFILE\Apps\GenshinAccountSwitcher\node\node.exe" tools\install.mjs --target "$env:USERPROFILE\Apps\GenshinAccountSwitcher"
+```
+
+If it says node.exe is the wrong version, do steps 3 and 4 again.
 
 ## Use
 
@@ -50,7 +56,7 @@ Don't install it in AppData, OneDrive or the source folder; the setup refuses th
 
 After switching with this tool, the game's own account list only shows the current account. Nothing is lost; use this tool to switch back.
 
-**Don't install the HoYoverse version in `C:\Program Files`.** Files there can't be changed, so switching won't work. If one HoYoverse account has characters on several servers, check the server before you enter the game.
+**Don't install the HoYoverse version in `C:\Program Files`.** Files there can't be changed, so switching won't work. If one HoYoverse account has characters on several servers, check the server before you enter the game. Windows users on the same PC must not share one copy of the HoYoverse version, or their accounts get mixed up; install one copy for each.
 
 ### Multiple desktops and Windows child sessions
 

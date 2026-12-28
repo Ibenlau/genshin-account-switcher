@@ -2,16 +2,17 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { pathToFileURL } from "node:url";
 import { run } from "../app/accounts.mjs";
 import { ControlError, attachGame, controlPipe, createBetterGi } from "../app/bettergi.mjs";
 import { AccountError, createSwitcher } from "../app/core.mjs";
 import { createJobs, withAttach } from "../app/mcp-tools.mjs";
 import { verifyStore } from "../app/verify.mjs";
-import { REPO, install } from "../tools/install.mjs";
+import { NODE, REPO, install, said } from "../tools/install.mjs";
 import { A, B, fakeEnv, login, rejects } from "./test-fake.mjs";
 
 /** 开一个真的服务端。env 里装作在 Claude 桌面版里：命令只会去找执行器，碰不到真的登录状态 */
@@ -56,9 +57,9 @@ async function protocolTests(ok) {
 }
 
 async function installTests(ok, tmp) {
-  const node = join(tmp, "node.exe");
+  const node = join(tmp, "node.exe"), sha = (text) => createHash("sha256").update(text).digest("hex");
   writeFileSync(node, "fake node");
-  const go = (o = {}) => install({ node, env: {}, nodeSha256: createHash("sha256").update("fake node").digest("hex"), ...o });
+  const go = (o = {}) => install({ node, env: {}, nodeSha256: sha("fake node"), ...o });
   // 系统临时文件夹就在 AppData 里，测试要先绕开那一条才能往下测
   const outside = join(REPO, "..", `switcher-test-${process.pid}`);
   try {
@@ -90,7 +91,33 @@ async function installTests(ok, tmp) {
       await c.close();
       assert.equal(readFileSync(p("data", "accounts.json"), "utf8"), "账号");
     }
-    ok("安装：放错地方、有别的东西、node 不对都拒绝；更新时账号不动、旧程序留一份、被占用时不换");
+    // 换了 Node 版本：不能悄悄沿用旧的，还把它记成新的
+    const old = readFileSync(p("installed.json"), "utf8");
+    writeFileSync(p("node", "node.exe"), "older node");
+    assert.throws(() => run({ node: undefined }), /--node/);
+    assert.deepEqual([readFileSync(p("installed.json"), "utf8"), existsSync(p("app.new"))], [old, false], "什么都没换");
+    assert.equal(run().updated, true);
+    // 第一次装到一半断了，只剩 node 文件夹：能接着装；里面有别的东西的不算
+    rmSync(outside, { recursive: true });
+    mkdirSync(p("node"), { recursive: true }); mkdirSync(p("app.new"));
+    writeFileSync(p("node", "npm.cmd"), "x");
+    assert.throws(() => run(), /已经有别的东西/);
+    rmSync(p("node", "npm.cmd"));
+    assert.equal(run().updated, false);
+
+    // 照 README 下载 ZIP 解压的，没有 git 信息：不说“有没提交的改动”
+    const zip = join(outside, "zip"), dest = join(outside, "from-zip");
+    for (const d of ["app", "tools", "切换账号.cmd", "Switch-Account.cmd"]) cpSync(join(REPO, d), join(zip, d), { recursive: true });
+    const env = { ...process.env, GIT_CEILING_DIRECTORIES: outside };
+    const out = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e",
+      `const { install, said } = await import(${JSON.stringify(pathToFileURL(join(zip, "tools", "install.mjs")).href)}); const r = install(${JSON.stringify({ target: dest, node, env: {}, nodeSha256: sha("fake node") })}); console.log(JSON.stringify({ r, text: said(r) }))`], { env, encoding: "utf8" }));
+    assert.deepEqual([out.r.commit, out.r.clean, /提交/.test(out.text)], [null, null, false], out.text);
+    assert.match(said({ ...out.r, commit: "0123456789", clean: false }), /提交 01234567，源码有没提交的改动/);
+    for (const f of ["README.md", "README.en.md", "docs/details.md"]) {
+      const versions = readFileSync(join(REPO, f), "utf8").match(/v\d+\.\d+\.\d+/g);
+      assert.ok(versions?.length && versions.every((v) => v === NODE.version), `${f} 里的 Node 版本要和 install.mjs 一样`);
+    }
+    ok("安装：放错地方、有别的东西、node 不对都拒绝；更新时账号不动、旧程序留一份、被占用时不换；换 Node 版本要重新给；ZIP 装的不误报改动");
   } finally { rmSync(outside, { recursive: true, force: true }); }
 }
 

@@ -16,14 +16,14 @@
 | `app\` | 程序；更新时整个换掉，上一版留在 `app.old\` |
 | `node\` | 自带的 Node |
 | `data\` | 账号库、日志、窗口记住的选择、执行器队列；安装和更新都不碰 |
-| `installed.json` | 装的是哪个提交 |
+| `installed.json` | 装的是哪个提交（下载 ZIP 装的是空的）、哪个 Node 版本 |
 
 ## 安装和更新
 
 ```powershell
 # 第一次：--node 给官方 v26.15.0 win-x64 的 node.exe，哈希对不上会停
 node tools/install.mjs --target "$env:USERPROFILE\Apps\GenshinAccountSwitcher" --node <node.exe>
-# 以后更新：先关掉切号窗口和接了切号工具的 AI 客户端
+# 以后更新：先关掉切号窗口和接了切号工具的 AI 客户端；不用再下载 node.exe，换了版本时它会说，再用 --node 给新的
 node tools/install.mjs --target "$env:USERPROFILE\Apps\GenshinAccountSwitcher"
 ```
 

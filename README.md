@@ -26,7 +26,7 @@ Windows 上的原神多账号切换工具，每个号的登录状态各存一份
 3. 下载官方的 Node.js 程序文件，版本要一样，安装时会核对：
 
    ```powershell
-   Invoke-WebRequest https://nodejs.org/dist/v26.15.0/win-x64/node.exe -OutFile node.exe
+   curl.exe -Lo node.exe https://nodejs.org/dist/v26.15.0/win-x64/node.exe
    ```
 
 4. 安装：
@@ -39,7 +39,13 @@ Windows 上的原神多账号切换工具，每个号的登录状态各存一份
 
 别装在 AppData、OneDrive 或源码文件夹里，装好后解压出来的源码可以删掉
 
-**更新**：关掉切号窗口，下载新源码，把 1 到 4 步再做一遍，存过的号不会动
+**更新**：关掉切号窗口和接了切号工具的 AI 客户端，照 1、2 步下载新源码、打开终端，运行这一句，存过的号不会动：
+
+```powershell
+& "$env:USERPROFILE\Apps\GenshinAccountSwitcher\node\node.exe" tools\install.mjs --target "$env:USERPROFILE\Apps\GenshinAccountSwitcher"
+```
+
+它说 node.exe 版本不对时，再做一遍第 3、4 步
 
 ## 使用
 
@@ -50,7 +56,7 @@ Windows 上的原神多账号切换工具，每个号的登录状态各存一份
 
 切号后，游戏自己的账号选择框里只剩当前这个号，别慌，号没丢，用这个工具切就行
 
-**HoYoverse 版别装在 `C:\Program Files`**，那里的文件改不了，切不了号；同一个通行证在几个服务器都有角色的，进游戏前看一眼服务器对不对
+**HoYoverse 版别装在 `C:\Program Files`**，那里的文件改不了，切不了号；同一个通行证在几个服务器都有角色的，进游戏前看一眼服务器对不对；几个 Windows 用户别共用一份 HoYoverse 版游戏，会把号存混，要各装一份
 
 ### 每次都弹权限框？
 
