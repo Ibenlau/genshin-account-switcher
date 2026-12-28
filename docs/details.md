@@ -218,7 +218,7 @@ HoYoverse 版加 `--game hk4e_global`，`<账号>` 写 id 或备注名都行；�
 | `LOGIN_FILES_INVALID` | HoYoverse 版：登录记录的文件夹不对劲（有不能用的文件名，或者超过 10 MB，正常只有几十 KB），没有继续 |
 | `SWITCH_IN_PROGRESS` | 另一条保存、切换、加号或启动命令正在跑（包括停在权限框上的、加号时等你登录的），等它做完再试；不想加了，关掉游戏就会取消 |
 | `CREDENTIAL_DECRYPT_FAILED` | 解不开，或者解出来校验不过（多半是换了电脑或 Windows 用户），重新登录后用 `--update` 覆盖 |
-| `REGISTRY_WRITE_FAILED` | 写注册表失败，`details.rolled_back` 说明有没有恢复成切换前的样子 |
+| `REGISTRY_WRITE_FAILED` | 写登录状态失败，`details.rolled_back` 说明现在是不是和切换前一样（写到一半才失败的其他错误码也会带） |
 | `STORE_WRITE_FAILED` | 账号库存不了（磁盘满、文件被占用），登录状态没有改动 |
 | `ACCOUNT_PROTECTED` | 这个号开了保护，AI 或 `--lab` 不能动它，什么也没改；请你自己在切号窗口里操作；`details.unknown_login` 是 `true` 时是认不出现在登的是谁，可能就是开了保护的号，先进一次大世界再存 |
 | `ALREADY_SAVED` | `--update` 时，现在登录的是另一条已经存过的号，没有覆盖 |
@@ -230,7 +230,7 @@ HoYoverse 版加 `--game hk4e_global`，`<账号>` 写 id 或备注名都行；�
 | `UID_MISMATCH` | `add --update` 或 `capture --update` 时，游戏记下的 UID 不是要覆盖的那个号（登错号了），没有存 |
 | `UID_UNSURE` | 最近两次开游戏都没进大世界，或者这次开游戏以后换过号，认不准现在是哪个，没有存；关掉游戏、重新打开进一次大世界再存 |
 | `UID_MATCHES_OTHER` | `capture` 时这份登录状态没存过，但 UID 是另一个已存的号，备注名又对不上；是那个号就去掉 `--alias`，是新号就先进游戏再存，确实要覆盖就用 `--update` |
-| `INVALID_EXE_PATH` | 游戏路径不是完整路径、不是游戏本体（比如选了启动器），或者文件不存在 |
+| `INVALID_EXE_PATH` | 游戏路径不是完整路径、不是游戏本体（比如选了启动器），或者文件不存在；设置过的路径后来没了（移动硬盘没插、游戏挪了位置）也报这个，不会改用别处的另一份游戏，插上硬盘或用 `profile --exe` 重新设置 |
 | `GAME_PATH_UNKNOWN` | 没设置游戏路径，也探测不到，用 `profile --exe` 设置 |
 | `LAUNCH_CANCELLED` | 启动游戏的权限框被取消，游戏没启动 |
 | `LAUNCH_UNCONFIRMED` | 发出了启动，但 20 秒内没看到游戏进程 |

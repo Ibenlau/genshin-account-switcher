@@ -1,9 +1,10 @@
 // HoYoverse 版：登录态是游戏目录里的 HoYoPass 文件夹。test.mjs 会跑它
 import assert from "node:assert/strict";
-import { closeSync, mkdirSync, openSync, readdirSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addAccount } from "../app/add.mjs";
 import { GAMES, createSwitcher, encodeUid, loggedOutSinceEnter, uidInfoOutdated } from "../app/core.mjs";
+import { loginFilesDenied } from "../app/errors.mjs";
 import { packFiles, unpackFiles } from "../app/login.mjs";
 import { A, B, fakeEnv, login, rejects } from "./test-fake.mjs";
 
@@ -48,6 +49,43 @@ export async function runFilesTests(ok, tmp) {
   await g.switchTo("乙", { biz }); // 不拦
   assert.equal(now(), 3);
   ok("HoYoverse 版：写失败回滚；清掉后没登录不拦切号");
+
+  {
+    // 游戏装在 Program Files：怎么写都写不进去，回滚也一样，但一个字节没变，就是和切换前一样
+    const e = fakeEnv(join(tmp, "global-denied")), s = createSwitcher(e.deps), disk = () => readFileSync(join(tmp, "global-denied", "accounts.json"), "utf8");
+    Object.assign(e.launcher, { candidates: [exe], files: new Set([exe]) });
+    for (const [n, uid] of [[1, "800000001"], [2, "800000002"]]) { e.files.dirs.set(dir, state(n)); Object.assign(e.uidHint, { uid, mtimeMs: e.tick() }); await s.capture({ biz }); }
+    const before = JSON.parse(disk());
+    e.files.write = async () => { throw loginFilesDenied("C:/Program Files/G/HoYoPass"); };
+    for (const go of [() => s.switchTo("800000001", { biz }), () => s.clear({ biz })]) {
+      await assert.rejects(go(), (x) => x.code === "LOGIN_FILES_DENIED" && x.details.system_dir === true && x.details.rolled_back === true && /Program Files/.test(x.message));
+      assert.deepEqual([JSON.parse(disk()), e.files.dirs.get(dir)], [before, state(2)], "没切成，账号库里不能留着“切过了”的记号");
+    }
+    e.launcher.candidates = [];
+    await rejects(createSwitcher(e.deps).switchTo("800000001", { biz }), "GAME_PATH_UNKNOWN");
+    ok("HoYoverse 版：写不了登录文件夹、找不到游戏时，照实说原因，不说成“没恢复”");
+  }
+  {
+    // 设置的那份游戏在移动硬盘上，没插；另外探测到一份旧的，里面是早先登过的别的号
+    const e = fakeEnv(join(tmp, "global-moved")), s = createSwitcher(e.deps), X = "X:\\G\\GenshinImpact.exe", at = (d) => join(d, GAMES[biz].loginDir);
+    Object.assign(e.launcher, { candidates: [X, exe], files: new Set([X, exe]) });
+    await s.profile({ biz, exe: X });
+    for (const [n, uid] of [[1, "800000001"], [2, "800000002"]]) { e.files.dirs.set(at("X:/G"), state(n)); Object.assign(e.uidHint, { uid, mtimeMs: e.tick() }); await s.capture({ biz }); }
+    e.files.dirs.delete(at("X:/G"));
+    e.files.dirs.set(at("D:/G"), state(9));
+    e.launcher.files.delete(X);
+    const disk = () => readFileSync(join(tmp, "global-moved", "accounts.json"), "utf8"), before = disk(), gone = createSwitcher(e.deps);
+    assert.equal((await gone.current(biz)).state, "empty");
+    e.proc.otherPids = [7];
+    for (const o of [{ biz, forceClose: true }, { biz, forceClose: true, launch: true }]) {
+      await assert.rejects(gone.switchTo("800000001", o), (x) => x.code === "INVALID_EXE_PATH" && x.message.includes(X) && /profile --exe/.test(x.message));
+    }
+    assert.equal(e.proc.closes, 0, "反正切不了，不白关游戏");
+    e.proc.otherPids = [];
+    await rejects(gone.switchTo("800000001", { biz }), "INVALID_EXE_PATH");
+    assert.deepEqual([disk(), e.files.dirs.get(at("D:/G")), e.files.dirs.has(at("X:/G"))], [before, state(9), false], "旧副本里的登录不存进任何号，也不往没了的位置写");
+    ok("HoYoverse 版：设置的游戏路径没了就停下说清楚，不碰探测到的另一份游戏");
+  }
 
   // --- 加号：不清登录。默认登着的旧号先进了大世界，不存、不报错，继续等 ---
   const adding = async (name, steps, opts, before = async () => {}) => {

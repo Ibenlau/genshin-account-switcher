@@ -24,10 +24,10 @@ export function unpackFiles(bytes) {
 }
 
 // files.read(dir) → [{name, bytes}]（没有时是空数组）；files.write(dir, entries) 让文件夹里正好是这些文件
-// exeOf(biz, data) → 游戏本体路径，找不到是 undefined
+// exeOf(biz, data, must) → 游戏本体路径，找不到是 undefined；must 时报错
 export function createLogin({ reg, files, exeOf }) {
-  const dirOf = async (g, biz, data) => {
-    const exe = await exeOf(biz, data);
+  const dirOf = async (g, biz, data, must) => {
+    const exe = await exeOf(biz, data, must);
     return exe && join(dirname(exe.replaceAll("\\", "/")), g.loginDir);
   };
   // 原样的一份，回滚用
@@ -38,9 +38,7 @@ export function createLogin({ reg, files, exeOf }) {
   }
   async function restore(g, biz, data, before) {
     if (!g.loginDir) return reg.write(g.key, g.adl, before ?? null);
-    const dir = await dirOf(g, biz, data);
-    if (!dir) throw new AccountError("GAME_PATH_UNKNOWN", `找不到${g.name}的游戏本体，登录记录就在它的目录里：用 profile --exe 设置 ${g.exe} 的完整路径`);
-    return files.write(dir, before);
+    return files.write(await dirOf(g, biz, data, true), before);
   }
   async function read(g, biz, data) {
     const r = await raw(g, biz, data);

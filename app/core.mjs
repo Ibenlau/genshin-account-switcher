@@ -1,6 +1,7 @@
 // 多账号切换的核心逻辑。注册表、进程、加密、存储都由调用方注入，这里不碰系统，Linux 上也能测。
 // 第 1 期只做“注册表登录态原样快照、写回”；auth_mode 留给第 2 期的通行证票据。
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { AccountError, accountProtected, maybeProtected, uidUnsure, unsavedLogin } from "./errors.mjs";
 import { createLogin } from "./login.mjs";
 import { encodeUid, judgeLogs, loggedOutSinceEnter, loginMarks, readUid, uidInfoOutdated } from "./uid.mjs";
@@ -71,7 +72,16 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     return g;
   };
   const detected = {}; // 一条命令里只探测一次
-  const login = createLogin({ reg, files, exeOf: async (biz, data) => data.profiles?.[biz]?.exe_path ?? (await (detected[biz] ??= detectExe(GAMES[biz])))[0] });
+  const exeGone = (exe) => new AccountError("INVALID_EXE_PATH", `设置的游戏路径不在了：${exe}；移动硬盘没插就先插上，游戏挪了位置就用 profile --exe 重新设置`);
+  // 设置过的路径没了，就当找不到，不改用探测到的另一份：那份里可能是早先登过的别的号，和游戏记下的 UID 对不上，会存进现在这个号名下。
+  // must：找不到就报错
+  const exeOf = async (biz, data, must) => {
+    const set = data.profiles?.[biz]?.exe_path;
+    const exe = set ? (await launcher.exists(set) ? set : undefined) : (await (detected[biz] ??= detectExe(GAMES[biz])))[0];
+    if (must && !exe) throw set ? exeGone(set) : new AccountError("GAME_PATH_UNKNOWN", `找不到${GAMES[biz].name}的游戏本体，登录记录就在它的目录里：用 profile --exe 设置 ${GAMES[biz].exe} 的完整路径`);
+    return exe;
+  };
+  const login = createLogin({ reg, files, exeOf });
   // 2026-12-17、12-19 两次发现：认错号的话，旧号的凭证会被新号覆盖。所以认不准时宁可给 null
   const uidOf = async (g, biz, data) => readUid(g, await uidHint.lastLogin(g), data.marks?.[biz], reg);
   // 改登录态之前先把“改过了”记进账号库，再执行 change；改失败就用 undo 恢复登录态，恢复成了再撤掉记号。
@@ -92,6 +102,10 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     }
     return {};
   };
+  // 写登录态失败：原因说得清的（写不了文件夹、找不到游戏）用它自己的错误码。rolled_back：现在是不是和动手之前一样
+  const writeFailed = (what, e, rolledBack) => new AccountError(e instanceof AccountError ? e.code : "REGISTRY_WRITE_FAILED", `${what}：${e.message}`, { ...e.details, rolled_back: rolledBack });
+  // 一个字节都没写进去的，不用再写一遍：写不了的地方，回滚也一样写不了
+  const putBack = async (g, biz, data, before) => { if (!isDeepStrictEqual(await login.raw(g, biz, data), before)) await login.restore(g, biz, data, before); };
   const find = (data, ref, biz) => {
     const hits = data.accounts.filter((a) => a.id === ref || ((!biz || a.game_biz === biz) && a.alias === ref));
     if (hits.length > 1) throw new AccountError("AMBIGUOUS", `“${ref}”对上了多个账号，请用 id 或加上 --game`);
@@ -301,7 +315,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     const p = (await store.load()).profiles?.[gameBiz] ?? {};
     let exe = p.exe_path, source = "profile";
     if (exe) {
-      if (!(await launcher.exists(exe))) throw new AccountError("INVALID_EXE_PATH", `设置的游戏路径不存在了：${exe}，用 profile --exe 重新设置`);
+      if (!(await launcher.exists(exe))) throw exeGone(exe);
     } else {
       [exe] = await detectExe(g);
       source = "detected";
@@ -329,7 +343,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
 
   const launch = async ({ biz } = {}) => startGame(gameOf(biz), biz ?? DEFAULT_GAME);
 
-  // 目标账号解密并校验。替用户关游戏之前也先做一遍，免得关了游戏才发现切不了
+  // 目标账号解密并校验，再看登录态有没有地方写。替用户关游戏之前也先做一遍，免得关了游戏才发现切不了
   const target = async (data, ref, biz, restoring) => {
     const a = find(data, ref, biz);
     if (!restoring) allow(a);
@@ -338,7 +352,9 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     if (!adl || sha256(adl) !== a.fingerprint) {
       throw new AccountError("CREDENTIAL_DECRYPT_FAILED", "解不开或校验不过：可能换了电脑或 Windows 用户，需要重新登录后用 capture --update 更新");
     }
-    return { a, g: gameOf(a.game_biz), adl };
+    const g = gameOf(a.game_biz);
+    if (g.loginDir) await exeOf(a.game_biz, data, true);
+    return { a, g, adl };
   };
 
   // 当前登录的号没存过：换掉以后注册表里就没有它了，游戏的账号选择框里也看不到，只能重新扫码登录。
@@ -413,13 +429,13 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
           if (!back || sha256(back) !== a.fingerprint) throw new Error("写入后读回的登录态对不上");
         },
         undo: async () => {
-          await login.restore(g, a.game_biz, data, before);
+          await putBack(g, a.game_biz, data, before);
           if (uidEntry) await reg.write(g.key, g.uid, uidBefore ?? null);
         },
       });
       if (error) {
         audit({ event: "switch_failed", id: a.id, alias: a.alias, game_biz: a.game_biz, rolled_back: rolledBack });
-        throw new AccountError("REGISTRY_WRITE_FAILED", `写登录记录失败：${error.message}`, { rolled_back: rolledBack });
+        throw writeFailed("写登录记录失败", error, rolledBack);
       }
       audit({ event: "switch", id: a.id, alias: a.alias, game_biz: a.game_biz, uid: a.uid ?? null, fp: a.fingerprint.slice(0, 8), ...(discarded && { discarded_unsaved: discarded.fingerprint }) });
       return { switched: summary(a, a.id), already_current: false, refreshed, ...(discarded && { discarded_unsaved: discarded }) };
@@ -477,9 +493,9 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
           await login.write(g, gameBiz, data, null);
           if (await login.read(g, gameBiz, data)) throw new Error("清完读回仍有登录态");
         },
-        undo: () => login.restore(g, gameBiz, data, before),
+        undo: () => putBack(g, gameBiz, data, before),
       });
-      if (error) throw new AccountError("REGISTRY_WRITE_FAILED", `清除失败：${error.message}`, { rolled_back: rolledBack });
+      if (error) throw writeFailed("清除失败", error, rolledBack);
       const discarded = discardedOf(cur);
       audit({ event: "clear", id: cur.account?.id ?? null, alias: cur.account?.alias ?? null, game_biz: gameBiz, ...(discarded && { discarded: discarded.fingerprint }) });
       return { cleared: true, saved_as: cur.account ? summary(cur.account) : null, refreshed, ...(discarded && { discarded_unsaved: discarded }) };
