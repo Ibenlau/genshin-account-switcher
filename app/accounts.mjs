@@ -94,8 +94,8 @@ export async function run(argv, deps, { onProgress } = {}) {
 
 // BetterGI 隔离模式的管道名不同，和它一样用 --lab 指明（只供开发）
 async function attachBetterGi(lab) {
-  const [{ createBetterGi }, { userSid }] = await Promise.all([import("./bettergi.mjs"), import("./win.mjs")]);
-  return (await createBetterGi(userSid, lab)).attach();
+  const [{ createBetterGi }, { userSid, bgiHere }] = await Promise.all([import("./bettergi.mjs"), import("./win.mjs")]);
+  return (await createBetterGi(userSid, lab, bgiHere)).attach();
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

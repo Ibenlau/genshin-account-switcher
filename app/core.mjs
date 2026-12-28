@@ -349,7 +349,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     const a = find(data, ref, biz);
     if (!restoring) allow(a);
     let adl;
-    try { adl = await cipher.unprotect(Buffer.from(a.payload, "base64")); } catch { adl = null; }
+    try { adl = await cipher.unprotect(Buffer.from(a.payload, "base64")); } catch (e) { if (e instanceof AccountError) throw e; adl = null; }
     if (!adl || sha256(adl) !== a.fingerprint) {
       throw new AccountError("CREDENTIAL_DECRYPT_FAILED", "解不开或校验不过：可能换了电脑或 Windows 用户，需要重新登录后用 capture --update 更新");
     }

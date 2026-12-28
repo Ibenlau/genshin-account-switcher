@@ -227,6 +227,10 @@ export const createStart = ({ games = uacFreeGames, run = taskRun, status = task
   return { via: "shell", ...extra };
 };
 
+// 这个桌面上的 BetterGI 用哪几种管道名（bettergi.mjs 的 child），按顺序试。主桌面的是普通的；桌面分身里的带 .child；远程桌面里的也是普通的。
+// 不在主桌面、这个桌面上又没开 BetterGI 时一个都不连：普通那个会连到主桌面那份，它看不到这边的游戏，只会一直等
+export const bgiHere = async () => (await onConsole() ? [false] : (await winProcess.running("BetterGI")).length ? [true, false] : []);
+
 export const winLauncher = {
   // 候选路径：① 游戏上次运行时日志里记的本体目录（最准）；② 官方启动器（国服米哈游启动器、国际服 HoYoPlay）安装目录下的默认游戏目录。是否存在由调用方核对
   async detect(game) {
@@ -265,5 +269,10 @@ export const winTasks = {
 // DPAPI，作用域是当前 Windows 用户：换电脑、换用户都解不开
 export const dpapi = {
   async protect(bytes) { return Buffer.from((await quick("protect", { b64: bytes.toString("base64") })).b64, "base64"); },
-  async unprotect(bytes) { return Buffer.from((await quick("unprotect", { b64: bytes.toString("base64") })).b64, "base64"); },
+  // 助手自己没起来、没答复（ps.mjs 里都以“PowerShell ”开头），不等于这份解不开
+  async unprotect(bytes) {
+    try { return Buffer.from((await quick("unprotect", { b64: bytes.toString("base64") })).b64, "base64"); } catch (e) {
+      throw e.message.startsWith("PowerShell ") ? new AccountError("HELPER_FAILED", `解密用的 PowerShell 没起来或没答复，存下的号没有动，稍后再试一次；一直这样，多半是杀毒软件或系统策略拦了它（${e.message}）`) : e;
+    }
+  },
 };

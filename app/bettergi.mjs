@@ -17,7 +17,8 @@ export class ControlError extends Error {
 /** 只给自动测试用：设了 BGI_MCP_TEST_PIPE_SUFFIX，管道名后面加上它，几份测试同时跑也不会连到别人的假控制口，更连不到真的 BetterGI */
 const testSuffix = () => (process.env.BGI_MCP_TEST_PIPE_SUFFIX ? `.${process.env.BGI_MCP_TEST_PIPE_SUFFIX}` : "");
 
-export const controlPipe = (sid, lab) => `\\\\.\\pipe\\BetterGI${lab ? ".Lab" : ""}.v2.user-${sid}.control${testSuffix()}`;
+/** child：桌面分身里那份 BetterGI 的 */
+export const controlPipe = (sid, lab, child = false) => `\\\\.\\pipe\\BetterGI${lab ? ".Lab" : ""}.v2.user-${sid}.control${child ? ".child" : ""}${testSuffix()}`;
 
 function once(pipe, operation, data, timeout, signal) {
   return new Promise((ok, fail) => {
@@ -96,9 +97,14 @@ export async function attachGame(request, { waitMs = 45000, pollMs = 2000, sleep
   }
 }
 
-/** attach：结果见 attachGame。inFront：游戏现在是不是在最前面 */
-export async function createBetterGi(userSid, lab = false) {
-  const pipe = controlPipe(await userSid(), lab);
-  const ask = (operation, data, timeout) => controlRequest(pipe, operation, data, timeout);
+/** here：这个桌面上该连哪几份，按顺序试（win.mjs 的 bgiHere）。attach：结果见 attachGame。inFront：游戏现在是不是在最前面 */
+export async function createBetterGi(userSid, lab = false, here = async () => [false]) {
+  const [sid, kinds] = [await userSid(), await here()];
+  const ask = async (operation, data, timeout) => {
+    for (const child of kinds) {
+      try { return await controlRequest(controlPipe(sid, lab, child), operation, data, timeout); } catch (e) { if (e.code !== "unavailable") throw e; }
+    }
+    throw new ControlError("unavailable", "没有找到 BetterGI 控制口");
+  };
   return { attach: () => attachGame(ask), inFront: async () => (await ask("frame", { grid: false, maxWidth: 320 }, 10000)).foreground };
 }

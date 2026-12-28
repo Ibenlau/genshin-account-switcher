@@ -15,7 +15,7 @@ const accounts = () => (loaded ??= (async () => {
   requireInstalled();
   return { run, svc: createService({ win }), win };
 })().catch((e) => { loaded = undefined; throw e; }));
-const getBetterGi = async () => createBetterGi((await accounts()).win.userSid);
+const getBetterGi = async () => { const { win } = await accounts(); return createBetterGi(win.userSid, false, win.bgiHere); };
 
 const HOYO_ADD = "HoYoverse 版加号不清登录，游戏会先登着原来的号。请用户：① 在登录界面先别点进入，点右下角的退出登录图标（问要不要保留登录记录就选保留）；② 选要加的号，列表里没有就登录其他账号；③ 进到大世界，会自动存。"
   + "别的号先进了大世界不会存、也不会报错：按 Esc 退回登录界面，再从 ① 做起。不想加了直接关掉游戏";
@@ -69,7 +69,8 @@ const ADD_EXEC_MS = 12 * 60_000;
 
 /** 新开的游戏 BetterGI 不会自己连上。它开着就让它连，结果记在 bettergi 里；连没连上都不影响切号的结果 */
 export async function withAttach(result, getBgi, recheckMs = 500) {
-  if (!result?.launch?.launched && !result?.already_current) return result;
+  // closed 是 null：已经是这个号、游戏开着没关。没有这一项的是游戏没开，没有东西可连，去连只会白等
+  if (!result?.launch?.launched && !(result?.already_current && result.closed === null)) return result;
   if (result.added === false) return result; // 加号取消或超时
   let bgi, bettergi = null, front = false;
   try { bgi = await getBgi(); bettergi = await bgi.attach(); } catch { /* 连不上也照样算切好了 */ }

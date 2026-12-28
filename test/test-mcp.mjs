@@ -6,12 +6,13 @@ import { existsSync, mkdirSync, openSync, closeSync, readFileSync, readdirSync, 
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { run } from "../app/accounts.mjs";
 import { ControlError, attachGame, controlPipe, createBetterGi } from "../app/bettergi.mjs";
-import { createSwitcher } from "../app/core.mjs";
+import { AccountError, createSwitcher } from "../app/core.mjs";
 import { createJobs, withAttach } from "../app/mcp-tools.mjs";
 import { verifyStore } from "../app/verify.mjs";
 import { REPO, install } from "../tools/install.mjs";
-import { A, B, fakeEnv, login } from "./test-fake.mjs";
+import { A, B, fakeEnv, login, rejects } from "./test-fake.mjs";
 
 /** 开一个真的服务端。env 里装作在 Claude 桌面版里：命令只会去找执行器，碰不到真的登录状态 */
 function client(script) {
@@ -108,16 +109,22 @@ async function verifyTests(ok, tmp) {
   assert.equal(e.reg.writes, writes, "不碰登录状态");
   assert.ok(!data.accounts.some((a) => JSON.stringify(bad).includes(a.fingerprint.slice(0, 8)) || JSON.stringify(bad).includes(a.payload)));
   writeFileSync(file, before);
+  // 解密助手没起来：不是号坏了，不能让人把所有号重新登录一遍
+  const down = { ...e.cipher, unprotect: async () => { throw new AccountError("HELPER_FAILED", "没起来"); } };
+  await rejects(verifyStore(e.store, down), "HELPER_FAILED");
+  await rejects(createSwitcher({ ...e.deps, cipher: down }).switchTo("甲"), "HELPER_FAILED");
   if (process.platform === "win32") { // 真命令行、真 DPAPI：假加密的内容解不开，要报出来，退出码是 1
     const cli = join(REPO, "app", "accounts.mjs");
     assert.throws(() => execFileSync(process.execPath, [cli, "verify", "--store", dir], { stdio: "pipe" }), (x) => x.status === 1 && JSON.parse(x.stdout).usable === 0);
+    const noShell = ["--import", 'data:text/javascript,process.env.SystemRoot="C:/no-such-dir"']; // 从这里找 powershell.exe
+    assert.throws(() => execFileSync(process.execPath, [...noShell, cli, "verify", "--store", dir], { stdio: "pipe" }), (x) => JSON.parse(x.stdout).error.code === "HELPER_FAILED", "PowerShell 起不来");
     assert.throws(() => execFileSync(process.execPath, [cli, "verify"], { stdio: "pipe" }), (x) => JSON.parse(x.stdout).error.code === "NOT_INSTALLED");
     assert.equal(readFileSync(file, "utf8"), before);
   }
-  ok("verify：解得开、解不开都说清是哪个号，只读，不输出凭证");
+  ok("verify：解得开、解不开都说清是哪个号，只读，不输出凭证；解密助手没起来时直说，不说成号坏了");
 }
 
-async function attachTests(ok) {
+async function attachTests(ok, tmp) {
   const calls = [];
   const attach = (...codes) => { calls.length = 0; return attachGame(async (op) => { calls.push(op); const c = codes.length > 1 ? codes.shift() : codes[0]; if (c) throw new ControlError(c, c); }, { waitMs: 1000, pollMs: 1, sleep: async () => {} }); };
   assert.deepEqual([await attach("game_not_running", "game_not_running", "attach_failed", null), calls], [{ attached: true }, Array(4).fill("game.attach")], "窗口还没出来就接着等");
@@ -130,6 +137,13 @@ async function attachTests(ok) {
   assert.equal((await withAttach({ launch: { launched: true } }, getBgi)).bettergi.attached, true);
   for (const r of [{ launch: { launched: false } }, { switched: {} }, { added: false, launch: { launched: true } }, { pending: true }]) assert.equal(await withAttach(r, getBgi), r);
   assert.equal(asked, 1, "没启动游戏、加号取消时不去连");
+  // 已经是这个号：游戏开着才去连，没开就没有东西可连，不能白等 45 秒
+  const env = fakeEnv(join(tmp, "attach")), cli = (...argv) => run([...argv, "--by-ai"], env.deps);
+  login(env, A, "100000001"); await cli("capture", "--alias", "甲");
+  const idle = await cli("switch", "甲");
+  assert.deepEqual([idle.already_current, await withAttach(idle, getBgi), asked], [true, idle, 1]);
+  env.proc.pids = [7];
+  assert.equal((await withAttach(await cli("switch", "甲", "--force-close"), getBgi)).bettergi.attached, true);
   const launched = { launch: { launched: true } };
   assert.equal(await withAttach(launched, async () => { throw new Error("没有 BetterGI"); }), launched, "连不上不影响切号结果");
   const recheck = async (attached, ...seen) => {
@@ -154,6 +168,23 @@ async function attachTests(ok) {
     const bgi = await createBetterGi(async () => sid);
     assert.deepEqual([await bgi.attach(), await bgi.inFront(), seen], [{ attached: true }, true, [[2, "game.attach"], [2, "frame"]]]);
     await new Promise((r) => server.close(r));
+
+    // 桌面分身里的 BetterGI 用自己的管道名。here：这个桌面上该连哪几份，见 win.mjs 的 bgiHere
+    const open = async (child, code) => { // code：不给就是连得上
+      const s = createServer((c) => c.once("data", (d) => {
+        asks.push(child);
+        const reply = Buffer.from(JSON.stringify({ requestId: JSON.parse(d.subarray(5)).requestId, success: !code, errorCode: code, data: {} })), head = Buffer.alloc(5);
+        head.writeUInt32LE(reply.length); head[4] = 1;
+        c.end(Buffer.concat([head, reply]));
+      }));
+      await new Promise((r) => s.listen(controlPipe(sid, false, child), r));
+      return s;
+    };
+    const asks = [], main = await open(false, "stopped_by_user"), child = await open(true), at = async (...here) => (await createBetterGi(async () => sid, false, async () => here)).attach();
+    assert.deepEqual([(await at(false)).code, await at(true, false), await at()], ["stopped_by_user", { attached: true }, null], "主桌面连主桌面那份；分身里先连分身那份；这个桌面上没开就不连别的桌面的");
+    await new Promise((r) => child.close(r));
+    assert.deepEqual([(await at(true, false)).code, asks], ["stopped_by_user", [false, true, false]], "远程桌面里开着的是普通那份");
+    await new Promise((r) => main.close(r));
     delete process.env.BGI_MCP_TEST_PIPE_SUFFIX;
   }
   ok("连 BetterGI：窗口没出来就等、用户停过就不连、没开就不提；控制口的收发格式对得上");
@@ -184,6 +215,6 @@ export async function runMcpTests(ok, tmp) {
   await protocolTests(ok);
   await installTests(ok, tmp);
   await verifyTests(ok, tmp);
-  await attachTests(ok);
+  await attachTests(ok, tmp);
   await jobTests(ok);
 }
