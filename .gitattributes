@@ -1,0 +1,6 @@
+* text=auto eol=lf
+# PowerShell 脚本和图标保持原始字节
+*.ps1 -text
+*.ico -text
+# cmd 在只有 LF 换行时，goto 和标签可能出错
+*.cmd text eol=crlf

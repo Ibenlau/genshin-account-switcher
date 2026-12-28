@@ -1,0 +1,8 @@
+# 真账号只在装好的那份里。这里万一冒出来也不进仓库
+data/
+accounts.json*
+audit.log
+installed.json
+node/
+node.exe
+*.old/
