@@ -51,8 +51,8 @@ export async function request(dir, argv, { id = randomUUID(), trigger, waitMs = 
   for (;;) {
     const got = await poll(dir, id);
     if (got.done) return got;
-    if (got.state === "queued" && Date.now() >= startBy) {
-      try { rmSync(f.req); } catch { continue; } // 刚好被取走了
+    if (got.state === "queued" && Date.now() >= startBy && claim(f) !== null) { // 撤回也要抢 work：两个进程同时删 req 会都成功。抢不到就是刚被取走，接着等
+      drop(f.work);
       throw new AccountError("RUNNER_NOT_RESPONDING", "执行器任务没有响应：可能被删了、被禁用了，或者指向的位置不对。重新启用一次执行器");
     }
     if (Date.now() >= deadline) return got;

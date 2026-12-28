@@ -334,11 +334,16 @@ const keep = (x) => { outputs.push(JSON.stringify(x)); return x; };
   assert.equal(r3.launch.launched, false);
   assert.equal(r3.launch.error.code, "LAUNCH_CANCELLED");
   L.cancel = false;
+  e4.proc.pids = [];
+  L.beforeStart = () => { throw new Error("PowerShell 没有给出结果（start）"); }; // 不是我们自己抛的错误也一样
+  const r5 = await s4.switchTo("乙号", { launch: true });
+  assert.deepEqual([r5.switched.alias, r5.launch.launched, r5.launch.error.code, /没有给出结果/.test(r5.launch.error.message)], ["乙号", false, "INTERNAL", true]);
+  L.beforeStart = null;
   L.silent = true;
   await rejects(s4.launch(), "LAUNCH_UNCONFIRMED");
   L.files.delete(other);
   await rejects(s4.launch(), "INVALID_EXE_PATH");
-  ok("取消提权、启动后看不到进程、设置的路径没了：照实报错，号照样切好");
+  ok("取消提权、助手出错、启动后看不到进程、设置的路径没了：照实报错，号照样切好");
 }
 
 // --- 游戏开着时替用户关掉再切：先校验、已是这个号不关、关不掉或取消都不切 ---

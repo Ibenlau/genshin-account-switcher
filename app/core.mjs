@@ -138,9 +138,11 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
     const signedOut = loggedOut || Boolean(g.loginDir && !uid && !unsure && !who.account && !expected);
     return { adl, fp, uid, loggedOut: signedOut, ...who, expected, unsure };
   };
-  // 当前号的登录态比存下的新：动注册表之前先更新它的快照，免得存的那份已被服务器作废。返回更新了的备注名
+  const opens = async (a) => { try { return sha256(await cipher.unprotect(Buffer.from(a.payload, "base64"))) === a.fingerprint; } catch { return false; } };
+  // 当前号的登录态比存下的新，或者存下的那份解不开了（重置过 Windows 密码）：动注册表之前先用手里这份更新它的快照，
+  // 免得存的那份已被服务器作废、或再也打不开。返回更新了的备注名
   const refreshIfNewer = async (cur, data, biz) => {
-    if (!cur.account || cur.account.fingerprint === cur.fp) return null;
+    if (!cur.account || (cur.account.fingerprint === cur.fp && await opens(cur.account))) return null;
     Object.assign(cur.account, { fingerprint: cur.fp, payload: (await cipher.protect(cur.adl)).toString("base64"), status: "active", updated_at: now() });
     await store.save(data);
     audit({ event: "refresh", id: cur.account.id, alias: cur.account.alias, game_biz: biz, fp: cur.fp.slice(0, 8) });
@@ -336,8 +338,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
   // 启动失败不影响已经切好的号：结果里照实写 launched:false 和原因
   const tryStart = async (g, gameBiz) => {
     try { return await startGame(g, gameBiz); } catch (e) {
-      if (!(e instanceof AccountError)) throw e;
-      return { launched: false, error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } };
+      return { launched: false, error: { code: e.code ?? "INTERNAL", message: e.message, ...(e.details ? { details: e.details } : {}) } };
     }
   };
 

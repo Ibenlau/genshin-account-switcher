@@ -78,6 +78,32 @@ async function changeTests(ok, tmp) {
   ok("保存账号：拿到锁以后才读登录文件");
 }
 
+async function keepTests(ok, tmp) {
+  // 重置过 Windows 密码：存下的都解不开了，登录态还在。切走、加号之前用手里这份重新存
+  for (const [name, leave] of [["switch", (s) => s.switchTo("乙")], ["clear", (s) => s.clear()]]) {
+    const dir = join(tmp, `reseal-${name}`), e = fakeEnv(dir), s = createSwitcher(e.deps);
+    login(e, B, "100000002"); await s.capture({ alias: "乙" });
+    login(e, A, "100000001"); await s.capture({ alias: "甲" });
+    const data = await e.store.load();
+    data.accounts.find((a) => a.alias === "甲").payload = Buffer.from("别的密钥加密的").toString("base64");
+    await e.store.save(data);
+    assert.equal((await leave(s)).refreshed, "甲", name);
+    await s.switchTo("甲", { discardUnsaved: true });
+    assert.ok(adlNow(e).equals(A), `${name}：切得回来`);
+  }
+  ok("当前号存下的那份解不开了：切走、清除之前用手里的登录重新存一份");
+
+  const dir = join(tmp, "audit-blocked"), e = fakeEnv(dir), s = createSwitcher(e.deps), exe = "D:\\Games\\YuanShen.exe";
+  Object.assign(e.launcher, { candidates: [exe], files: new Set([exe]) });
+  login(e, B, "100000002"); await s.capture({ alias: "乙" });
+  login(e, A, "100000001"); await s.capture({ alias: "甲" });
+  rmSync(join(dir, "audit.log"));
+  mkdirSync(join(dir, "audit.log")); // 写不进去
+  const r = await s.switchTo("乙", { launch: true });
+  assert.deepEqual([r.switched.alias, r.launch.launched, adlNow(e).equals(B)], ["乙", true, true]);
+  ok("日志写不了：号照样切好，游戏照样启动");
+}
+
 async function lockTests(ok, tmp) {
   const dir = join(tmp, "locks"), store = fileStore(dir);
   for (const [name, take] of [["accounts.lock", () => store.lock()], ["launch.lock", () => store.launchLock()]]) {
@@ -101,6 +127,25 @@ async function lockTests(ok, tmp) {
     await (await take())();
   }
   ok("锁：只删自己的；拿锁的进程还在就不抢，没了马上清掉");
+
+  // 释放的当口锁文件正被杀毒、备份软件占着
+  const busy = async (fn, times) => {
+    const real = fs[fn];
+    let n = 0;
+    fs[fn] = (...a) => { if (String(a[0]).endsWith("accounts.lock") && n++ < times) throw eperm(); return real(...a); };
+    syncBuiltinESMExports();
+    try { await release(); } finally { fs[fn] = real; syncBuiltinESMExports(); }
+  };
+  let release;
+  for (const fn of ["rmSync", "readFileSync"]) {
+    release = await store.lock();
+    await busy(fn, 2);
+    assert.ok(!existsSync(join(dir, "accounts.lock")), `${fn}：等一会儿再删，不留下来`);
+  }
+  release = await store.lock();
+  await busy("rmSync", 99); // 一直占着也不能把做完的命令报成失败
+  rmSync(join(dir, "accounts.lock"));
+  ok("锁：释放时文件正被占着就等一会儿再删，不报错");
 
   const file = join(dir, "x.json");
   let n = 0;
@@ -150,6 +195,17 @@ async function queueTests(ok, tmp) {
   assert.equal((await poll(dir, id(3))).result.echo, "3");
   assert.equal((await poll(dir, id(2))).state, "running");
   ok("执行器：单个文件删不掉、写不了都不退出，几个执行器同时跑也只做一次");
+
+  // 执行器正好在到点的那一刻取走：以 work 为准，不能一边说没人做、一边真的做了
+  const late = request(dir, ["edit", "8"], { id: id(8), trigger: async () => { writeFileSync(at("work", 8), "{}"); }, startMs: 0, waitMs: 5000 });
+  await sleep(50);
+  rmSync(at("req", 8), { force: true });
+  writeFileSync(at("res", 8), '{"result":8}');
+  rmSync(at("work", 8), { force: true });
+  assert.equal((await late).result, 8);
+  await rejects(request(dir, ["edit", "9"], { id: id(9), trigger: async () => {}, startMs: 0 }), "RUNNER_NOT_RESPONDING");
+  assert.ok(!existsSync(at("req", 9)) && !existsSync(at("work", 9)), "撤回干净");
+  ok("执行器：到点撤回时刚好被取走的，接着等结果，不误报没有响应");
 
   // 正好在查的当口被取走、做完
   const real = fs.existsSync;
@@ -299,6 +355,7 @@ async function reloginTests(ok, tmp) {
 export async function runSafetyTests(ok, tmp) {
   await reloginTests(ok, tmp);
   await changeTests(ok, tmp);
+  await keepTests(ok, tmp);
   await lockTests(ok, tmp);
   await queueTests(ok, tmp);
   await startTests(ok, tmp);

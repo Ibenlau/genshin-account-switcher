@@ -21,7 +21,7 @@ export async function whileBusy(work) {
 export async function writeAtomic(file, text, rename = renameSync) {
   const tmp = `${file}.${process.pid}-${randomUUID().slice(0, 8)}.tmp`;
   try {
-    writeFileSync(tmp, text);
+    writeFileSync(tmp, text, { flush: true }); // 先落盘再改名，不然断电后可能名字换了、内容是空的
     await whileBusy(() => rename(tmp, file));
   } catch (e) { rmSync(tmp, { force: true }); throw e; }
 }
@@ -30,13 +30,15 @@ export async function writeAtomic(file, text, rename = renameSync) {
 // 返回释放用的函数；它的 renew() 说明还在用，拿得比 OWNED_STALE_MS 久的要隔一阵调一次
 const readLock = (file) => { try { return { text: readFileSync(file, "utf8"), age: Date.now() - statSync(file).mtimeMs }; } catch { return null; } };
 const dropLock = (file, text) => { if (readLock(file)?.text === text) rmSync(file, { force: true }); };
+// 杀毒、备份软件可能正占着锁文件：等一会儿再删。还是删不掉也不报错，要做的事已经做完了
+const freeLock = (file, text) => whileBusy(() => { if (readFileSync(file, "utf8") === text) rmSync(file, { force: true }); }).catch(() => {});
 const renewLock = (file, text) => { if (readLock(file)?.text === text) try { utimesSync(file, new Date(), new Date()); } catch { /* 下次再说 */ } };
 export function takeLock(file, busy) {
   const mine = `${process.pid} ${randomUUID()}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       writeFileSync(file, mine, { flag: "wx" });
-      return Object.assign(async () => dropLock(file, mine), { renew: () => renewLock(file, mine) });
+      return Object.assign(() => freeLock(file, mine), { renew: () => renewLock(file, mine) });
     } catch (e) {
       if (e.code !== "EEXIST") throw e;
       const held = readLock(file);
@@ -77,8 +79,10 @@ export function fileStore(dir) {
   };
 }
 
-// 审计日志：一行一条 JSON，只有脱敏字段（core 里组好的）
+// 审计日志：一行一条 JSON，只有脱敏字段（core 里组好的）。记的都是已经做完的事，记不上也不能说成没做成
 export const fileAudit = (dir) => (event) => {
-  mkdirSync(dir, { recursive: true });
-  appendFileSync(join(dir, "audit.log"), `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(join(dir, "audit.log"), `${JSON.stringify({ at: new Date().toISOString(), ...event })}\n`);
+  } catch { /* 日志被占着、设成了只读 */ }
 };
