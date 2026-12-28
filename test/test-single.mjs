@@ -34,7 +34,7 @@ export async function runSingleTests(ok, tmp) {
   assert.deepEqual(P.otherPids, [5], "只换号、不启动，不用管另一个区服");
   P.otherPids = [];
 
-  // 开在桌面分身里的：登录态共用，会存混；这边关不了，同意关游戏也没用
+  // 开在子会话里的：登录态共用，会存混；这边关不了，同意关游戏也没用
   P.away = { YuanShen: [7] };
   const [closes, starts, was] = [P.closes, L.started.length, adlNow(e)];
   assert.deepEqual((await s.current()).other_desktop, ["hk4e_cn"]);
@@ -46,10 +46,10 @@ export async function runSingleTests(ok, tmp) {
   P.away = { GenshinImpact: [7] };
   await rejects(s.launch(), "GAME_ELSEWHERE");
   await s.switchTo("甲");
-  assert.ok(adlNow(e).equals(A), "只换号，不管分身里的另一个区服");
+  assert.ok(adlNow(e).equals(A), "只换号，不管子会话里的另一个区服");
   P.away = {};
   await s.switchTo("乙");
-  ok("原神开在桌面分身里：切号、启动、加号都拒绝，--force-close 也不行");
+  ok("原神开在子会话里：切号、启动、加号都拒绝，--force-close 也不行");
 
   // 第一个停在权限框上时，第二个不管是启动、切号还是加号都不能进来
   let release;

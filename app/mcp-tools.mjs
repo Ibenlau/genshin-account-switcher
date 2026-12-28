@@ -113,7 +113,7 @@ export const TOOLS = [
   },
   {
     name: "account_switch",
-    description: "换成另一个已保存的账号，只在用户明确要切号时用。同一时间只能开一个游戏，两个区服也不行。游戏开着时拒绝（GAME_RUNNING，details.game_biz 是哪个）：先问用户能不能关，同意了再带 force_close，正在过的剧情、副本可能要重来。当前登录的号没保存过时拒绝（UNSAVED_LOGIN），切走后它要重新扫码：先问用户，要留就用 account_add 带 save_current 和 alias 存下来再切，确定不要才带 discard_unsaved。ACCOUNT_PROTECTED 是用户给这个号开了保护：不要用别的办法绕过，请用户自己在切号窗口里切。没启用免 UAC 时，关游戏、开游戏各弹一次 Windows 权限框，提醒用户点“是”。GAME_ELSEWHERE 是游戏开在另一个桌面（比如 BetterGI 的桌面分身），force_close 也没用：请用户到那边退出游戏。launch.launched 为 false 是号切好了但游戏没起来；bettergi.attached 为 false 时看 message。没做完先返回 request，用 account_status 接着查。",
+    description: "换成另一个已保存的账号，只在用户明确要切号时用。同一时间只能开一个游戏，两个区服也不行。游戏开着时拒绝（GAME_RUNNING，details.game_biz 是哪个）：先问用户能不能关，同意了再带 force_close，正在过的剧情、副本可能要重来。当前登录的号没保存过时拒绝（UNSAVED_LOGIN），切走后它要重新扫码：先问用户，要留就用 account_add 带 save_current 和 alias 存下来再切，确定不要才带 discard_unsaved。ACCOUNT_PROTECTED 是用户给这个号开了保护：不要用别的办法绕过，请用户自己在切号窗口里切。没启用免 UAC 时，关游戏、开游戏各弹一次 Windows 权限框，提醒用户点“是”。GAME_ELSEWHERE 是游戏开在另一个桌面或子会话，force_close 也没用：请用户到那边退出游戏。launch.launched 为 false 是号切好了但游戏没起来；bettergi.attached 为 false 时看 message。没做完先返回 request，用 account_status 接着查。",
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     props: {
       account: { type: "string", minLength: 1, description: "账号的备注名或 id，用 account_status 查" },

@@ -17,7 +17,7 @@ function Get-Game([string] $ProcessName) {
     @(Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session })
 }
 
-# Sessions of this Windows user. Another desktop of the same user (BetterGI's virtual desktop is one) shares HKCU and the game files,
+# Sessions of this Windows user. Another desktop of the same user (a child session, for example) shares HKCU and the game files,
 # so a game there uses the same login. A session of another user does not.
 function Initialize-Sessions {
     if ('BgiWts' -as [type]) { return }
@@ -70,7 +70,7 @@ function Close-Game([string] $ProcessName, [int] $Grace) {
 }
 
 $CloseCodes = @{ none = 10; graceful = 11; forced = 12 }
-$TaskFolder = '\BetterGI-MCP\' # name from the time it was part of BetterGI-MCP; kept, so tasks set up then still work
+$TaskFolder = '\BetterGI-MCP\' # name used by early versions; kept, so tasks set up then still work
 
 # Run a piece of script elevated via the UAC prompt and wait. Returns the exit code, or $null when the user cancels (Win32 1223).
 # The whole script travels in the command itself, no file is run. Comment lines and indents are left out and the rest is compressed:

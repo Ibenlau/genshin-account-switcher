@@ -205,7 +205,7 @@ async function startTests(ok, tmp) {
   assert.deepEqual([await child.run(o), child.calls, sent], [{ via: "shell" }, ["start"], OTHER_DESKTOP_ARGS], "计划任务会把游戏开到主桌面去");
   await child.run({ ...o, args: "-monitor 1" });
   assert.equal(sent, "-monitor 1", "用户自己设过的参数照用");
-  ok("在桌面分身里启动：不走计划任务，用无边框 1920×1080");
+  ok("在子会话里启动：不走计划任务，用无边框 1920×1080");
   const good = start([null, null, { method: "started" }]);
   assert.deepEqual([await good.run(o), good.calls], [{ via: "task" }, ["GameStart-hk4e_cn"]]);
   const silent = start([]);

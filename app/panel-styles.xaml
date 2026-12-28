@@ -1,4 +1,4 @@
-    <!-- Same look as BetterGI: colors, corner radius and spacing follow WPF-UI 4.3.0 (MIT), the library it uses. No extra files needed.
+    <!-- Colors, corner radius and spacing follow WPF-UI 4.3.0 (MIT). No extra files needed.
          Write light colors only; panel-dark.json has the dark one for each -->
     <Style x:Key="Focus"><Setter Property="Control.Template"><Setter.Value><ControlTemplate>
       <Rectangle Margin="-3" RadiusX="8" RadiusY="8" Stroke="#E4000000" StrokeThickness="2" SnapsToDevicePixels="True"/></ControlTemplate></Setter.Value></Setter></Style>

@@ -2,10 +2,11 @@
 
 **[简体中文](README.md)**
 
-Do you take turns between several Genshin Impact accounts? This tool saves the sign-in state of each account, so you can switch with one click instead of signing in again.
+A Genshin Impact account switcher for Windows. It saves the sign-in state of each account, so you can switch with one click instead of signing in again.
+
+Use it as a small window, from the command line, or from an AI client that supports MCP.
 
 - Works with the miHoYo version (mainland China) and the HoYoverse version (global). **The Bilibili version is not supported.**
-- Windows only.
 - Sign-in states stay on your PC, encrypted by Windows. They can't be decrypted on another PC or by another Windows user.
 - It doesn't go online, never asks for your password, doesn't read or write game memory, and doesn't inject into the game.
 
@@ -14,11 +15,11 @@ Do you take turns between several Genshin Impact accounts? This tool saves the s
 >
 > Any program running as your Windows user can also decrypt the saved sign-in states. Malware, or someone sharing your Windows user, could take over your accounts.
 
-This project is not affiliated with miHoYo, HoYoverse or the official BetterGI project.
+This project is not affiliated with miHoYo or HoYoverse.
 
 ## Install
 
-There is only source code for now, no installer, so you need to run a few commands in PowerShell.
+Install from source with a few commands in PowerShell.
 
 1. Click **Code → Download ZIP** at the top right of this page and extract it.
 2. In the extracted folder (the one that contains `tools`), hold Shift, right-click and choose “Open in Terminal”.
@@ -51,15 +52,13 @@ After switching with this tool, the game's own account list only shows the curre
 
 **Don't install the HoYoverse version in `C:\Program Files`.** Files there can't be changed, so switching won't work. If one HoYoverse account has characters on several servers, check the server before you enter the game.
 
-If Genshin Impact is open in BetterGI's virtual desktop, the tool refuses to switch on the main desktop, because the two accounts would get mixed up. Quit the game there first.
+### Multiple desktops and Windows child sessions
+
+Desktops of the same Windows user share the sign-in state. If Genshin Impact is open on another one, the tool refuses to switch, because the two accounts would get mixed up. Quit the game there first.
+
+### More
 
 Details, command line, error codes, the option to skip Windows permission prompts, and how to connect an AI client are in [docs/details.md](docs/details.md) (Chinese only).
-
-## How far it has been tested
-
-- Switching on the miHoYo version has been used the most in the real game.
-- The global version and adding accounts have been tried less, and not again since the tool was split from BetterGI-MCP.
-- Detecting the game in the virtual desktop has only been tested offline.
 
 ## Remove it
 
@@ -69,6 +68,8 @@ Turn off the option that skips permission prompts at the bottom of the switcher 
 
 Open an [issue](https://github.com/Ibenlau/genshin-account-switcher/issues); everyone can read it. **Never post any file from the `data` folder**, and don't post UIDs, phone numbers or email addresses.
 
+Switching on the miHoYo version is used the most. The global version and adding accounts have been tried less in the real game, and the check for other desktops has only been tested offline, so reports on these are especially welcome.
+
 ## License
 
-[GPL-3.0](LICENSE). It started as part of [BetterGI-MCP](https://github.com/Ibenlau/BetterGI-MCP).
+[GPL-3.0](LICENSE)

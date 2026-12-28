@@ -93,7 +93,7 @@ export const userSid = () => new Promise((resolve, reject) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readJson = (file) => JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
 
-// 免 UAC（可选）。文件夹名和任务名沿用切号器还在 BetterGI-MCP 里时的：整台电脑只有一份，以前启用过的不用重来。
+// 免 UAC（可选）。文件夹名和任务名沿用早期版本的：整台电脑只有一份，以前启用过的不用重来。
 // 启用后 %ProgramData%\BetterGI-MCP 里有两个专职任务用的脚本，game-control.json 记着每个区服登记的
 // 游戏本体和启动参数。任务本身不读这个文件（路径写死在任务里），这里只用它判断任务和当前要开的游戏对不对得上
 export const UAC_FREE_DIR = join(process.env.ProgramData || "C:\\ProgramData", "BetterGI-MCP");
@@ -106,9 +106,9 @@ const taskStatus = (action, processName, since) => {
   } catch { return null; }
 };
 
-// 计划任务总是在主桌面上跑：在桌面分身里用它，游戏会开到主桌面去，也关不掉分身里的。所以不在主桌面时不走任务
+// 计划任务总是在主桌面上跑：在子会话里用它，游戏会开到主桌面去，也关不掉子会话里的。所以不在主桌面时不走任务
 const onConsole = async () => (await quick("session")).console !== false;
-// 分身的桌面只有 1920×1080，带标题栏的游戏窗口放不下，会被压矮
+// 子会话的桌面通常只有 1920×1080，带标题栏的游戏窗口放不下，会被压矮
 export const OTHER_DESKTOP_ARGS = "-popupwindow -screen-width 1920 -screen-height 1080";
 
 export const winProcess = {

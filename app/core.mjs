@@ -48,7 +48,7 @@ export function summary(a, currentId) {
 
 // deps：reg.read(key, name) → {kind:'binary',bytes}|{kind:'dword',value}|null；reg.write(key, name, entry|null)（null 删除该值）
 //       proc.running(name) → pid[]；proc.close(name, biz) → {method:'none'|'graceful'|'forced', via, note?}，用户取消提权时抛 CLOSE_CANCELLED
-//       proc.elsewhere(name) → pid[]：同一个 Windows 用户在别的桌面（比如 BetterGI 的桌面分身）开着的。登录态是共用的，所以也不能动，但这边关不了它
+//       proc.elsewhere(name) → pid[]：同一个 Windows 用户在别的桌面、子会话里开着的。登录态是共用的，所以也不能动，但这边关不了它
 //       cipher.protect/unprotect(Buffer) → Buffer
 //       uidHint.lastLogin(game) → {text, mtimeMs, loggedOut, outdated}：游戏记下的最近登录 UID、文件修改时间、
 //         从游戏日志看出来的两种认不准的情况（见 uid.mjs）；读不到是 null
@@ -136,7 +136,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
   const elsewhere = async (games) => (await Promise.all(games.map(async (biz) => ({ biz, pids: await proc.elsewhere(GAMES[biz].process) })))).filter((o) => o.pids.length);
   const refuseElsewhere = async (games = Object.keys(GAMES)) => {
     const [other] = await elsewhere(games);
-    if (other) throw new AccountError("GAME_ELSEWHERE", `${GAMES[other.biz].name}开在另一个桌面（比如 BetterGI 的桌面分身），登录状态是共用的，现在动它会把号存混。请到那个桌面里退出游戏再试，这里关不了它，什么也没改`, { game_biz: other.biz, pids: other.pids });
+    if (other) throw new AccountError("GAME_ELSEWHERE", `${GAMES[other.biz].name}开在另一个桌面或子会话里，登录状态是共用的，现在动它会把号存混。请到那个桌面里退出游戏再试，这里关不了它，什么也没改`, { game_biz: other.biz, pids: other.pids });
   };
   const gameClosed = async (g) => {
     await refuseElsewhere([bizOf(g)]);

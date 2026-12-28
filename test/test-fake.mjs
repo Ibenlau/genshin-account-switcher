@@ -22,7 +22,7 @@ export function fakeEnv(dir) {
   // closeMode：graceful 正常关掉；cancel 用户取消权限框；stubborn 关不掉。关游戏时游戏把最新的登录态写进注册表（onClose）
   const proc = {
     pids: [], otherPids: [], closeMode: "graceful", closes: 0, onClose: null, // pids 是米哈游版，otherPids 是 HoYoverse 版
-    away: {}, // 进程名 → 开在桌面分身里的
+    away: {}, // 进程名 → 开在别的桌面的
     async elsewhere(name) { return proc.away[name] ?? []; },
     async running(name) { return name === GAMES.hk4e_global.process ? proc.otherPids : proc.pids; },
     async close(name) {
