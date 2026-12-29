@@ -80,7 +80,7 @@ if (cmd === "overview") {
   else {
     if (ref === "on" && s.denyUac) fail("UAC_CANCELLED");
     if (ref !== "status") { s.uac = ref === "on"; save(); }
-    out = { enabled: Boolean(s.uac), games: s.uac ? { hk4e_cn: { exe_path: "D:\\Games\\YuanShen.exe", tasks_present: true } } : {} };
+    out = { enabled: Boolean(s.uac), games: s.uac ? { hk4e_cn: { exe_path: "D:\\Games\\YuanShen.exe", tasks_present: true, ...(s.uacOld && { outdated: true }) } } : {} };
   }
 }
 console.log(JSON.stringify(out, null, 2));

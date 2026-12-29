@@ -286,7 +286,7 @@ public static class BgiPkg {
             foreach ($p in $in.node, $in.script) {
                 if (-not [IO.Path]::IsPathRooted($p) -or -not (Test-Path -LiteralPath $p -PathType Leaf) -or $p.Contains('"')) { throw "bad path: $p" }
             }
-            $taskAction = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\conhost.exe') -Argument ('--headless "' + $in.node + '" "' + $in.script + '" serve-queue') -WorkingDirectory (Split-Path -Parent $in.script)
+            $taskAction = New-ScheduledTaskAction -Execute ([Environment]::SystemDirectory + '\conhost.exe') -Argument ('--headless "' + $in.node + '" "' + $in.script + '" serve-queue') -WorkingDirectory (Split-Path -Parent $in.script)
             $principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited
             $settings = New-ScheduledTaskSettingsSet -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
             Register-ScheduledTask -TaskPath $TaskFolder -TaskName $in.name -Action $taskAction -Principal $principal -Settings $settings -Description 'BetterGI-MCP: runs account switching outside MSIX clients. Normal rights.' -Force | Out-Null

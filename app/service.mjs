@@ -33,6 +33,7 @@ const UAC_FREE_CODES = {
   3: "弹窗里登录的是另一个账户，任务会跑在错的用户下：请用自己的管理员账户启用",
   4: "游戏文件不是官方的（文件名、数字签名或签名的公司对不上），或者启动参数不收",
   5: "改任务或文件夹时出错",
+  7: "游戏要在本机盘符下的普通文件夹里：网络位置不收，路径里有目录链接（junction、符号链接）也不收，请用真正的位置，比如 D:\\Games",
   6: "%ProgramData%\\BetterGI-MCP 这个文件夹不是这里建的，里面还有东西，没有动它。看过没用就自己删掉，再试一次",
 };
 
@@ -127,7 +128,8 @@ export function createService({ win, dir = DATA_DIR, nodePath = process.execPath
     const tasks = {};
     for (const biz of Object.keys(registered)) {
       const [c, s] = await Promise.all([win.winTasks.query(`GameClose-${biz}`), win.winTasks.query(`GameStart-${biz}`)]);
-      tasks[biz] = { exe_path: registered[biz].exe, launch_args: registered[biz].args, tasks_present: c.exists && s.exists };
+      tasks[biz] = { exe_path: registered[biz].exe, launch_args: registered[biz].args, tasks_present: c.exists && s.exists,
+        ...(!registered[biz].signer && { outdated: true }) }; // 旧版装的：证书没记在这里，环境变量也没清，重新启用一次就换成新的
     }
     if (sub === "status") return { enabled: Object.keys(registered).length > 0, games: tasks };
     if (sub === "off") {

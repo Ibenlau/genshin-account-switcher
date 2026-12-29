@@ -2,11 +2,12 @@
 // 不提权，计划任务命令是假的，文件夹建在临时目录里，不碰真的 %ProgramData%
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GAMES } from "../app/core.mjs";
 import { SAFE_ARGS, createService } from "../app/service.mjs";
 import { fileStore } from "../app/store.mjs";
+import { checkArgv } from "../app/runner.mjs";
 import { rejects } from "./test-fake.mjs";
 import { winLauncher } from "../app/win.mjs";
 
@@ -42,9 +43,26 @@ async function planTests(ok, tmp) {
   await setArgs("-logFile x", "-logFile y");
   await rejects(svc.uacFree("on"), "UAC_FREE_ARGS");
   await setArgs("", "");
+  win.uacFreeGames = () => ({ hk4e_cn: { exe: "a", args: "", signer: "x" }, hk4e_global: { exe: "b", args: "" } });
+  win.winTasks.query = async () => ({ exists: true });
+  const { games } = await svc.uacFree("status");
+  assert.deepEqual([games.hk4e_cn.outdated, games.hk4e_global.outdated], [undefined, true], "旧版装的要说出来，不然一直用不上新的防护");
   code = 6;
   await assert.rejects(svc.uacFree("on"), /不是这里建的/);
   await assert.rejects(svc.uacFree("off"), /不是这里建的/);
+  for (const argv of [Array(33).fill("list"), ["switch", "x".repeat(1025)], ["edit", "a\nb"], ["edit", "a\0b"]]) assert.throws(() => checkArgv(argv), { code: "BAD_ARGS" });
+  checkArgv(["profile", "--exe", "D:\\原神\\YuanShen.exe", "--args", "-popupwindow -monitor 1"]);
+
+  // 任务先跑的那个 .cmd：在 PowerShell 起来之前把用户能改的环境变量摆正。只核对写法，不真的设那些变量
+  const lines = uacFree.split("$Launcher = @'\n")[1].split("\n'@\n")[0].split("\n");
+  assert.match(lines.at(-1), /^"\{system\}\\WindowsPowerShell\\v1\.0\\powershell\.exe" -NoProfile .*-Action %1 -Game %2$/, "最后一行才启动 PowerShell");
+  assert.equal(lines[1], 'set "COR_ENABLE_PROFILING=0"', "要写成 0：留空等于没设");
+  const cleared = lines[2].match(/^for %%v in \((.+)\) do set "%%v="$/)[1].split(" ");
+  for (const name of ["COR_PROFILER", "COR_PROFILER_PATH", "COR_PROFILER_PATH_32", "COR_PROFILER_PATH_64", "COMPLUS_ApplicationMigrationRuntimeActivationConfigPath", "DEVPATH"]) assert.ok(cleared.includes(name), name);
+  for (const name of ["SystemRoot", "windir", "ComSpec", "PATH", "PATHEXT", "PSModulePath"]) assert.ok(lines.some((l) => l.startsWith(`set "${name}=`)), name);
+  assert.doesNotMatch(lines.join("\n").replaceAll("%%v", ""), /for \/f|%(?!~dp0|[12]\b)/i, "不另开 cmd，也不展开别的变量");
+  assert.match(uacFree, /cmd\.exe" \/d \/c "/, "/d 不能少：不然会先跑用户注册表里的 AutoRun");
+  assert.doesNotMatch(uacFree.replace(/^\s*#.*$/gm, ""), /Start-Process|UseShellExecute = \$true/, "经过外壳启动会去查用户注册表里的打开方式");
   ok("免 UAC 登记：启动参数只收窗口和显示器这几个，别的跳过并说明");
 }
 
@@ -59,6 +77,7 @@ async function checkTests(ok, tmp) {
   mkdirSync(dir);
   writeFileSync(mine, withCmd());
   const game = copyCmd(join(dir, "bgi_mcp_test_game.exe")), renamed = copyCmd(join(dir, "YuanShen.exe")), unsigned = join(dir, "bgi_mcp_unsigned.exe");
+  symlinkSync(dir, `${dir}-link`, "junction");
   writeFileSync(unsigned, "x");
   const check = async (script, ...games) => (await ps([script, "-Mode", "Check", "-Games", pack(games)])).code;
   // 本机装了哪个区服，就拿真的游戏本体试：只读，不启动
@@ -73,8 +92,11 @@ async function checkTests(ok, tmp) {
     check(official, { biz: "hk4e_cn", exe: renamed }),
     check(official, { biz: "a", exe: game }),
     installed.length ? check(official, ...installed) : 0,
-  ]), [0, 4, 4, 4, 4, 4, 4, 0]);
-  ok(`免 UAC 的输入检查：只收官方签名的游戏，别的公司签名的、改了名的、没签名的、参数不收的都拒绝（真游戏试了 ${installed.length} 个）`);
+    check(mine, { biz: "a", exe: join(`${dir}-link`, "bgi_mcp_test_game.exe") }),
+    check(mine, { biz: "a", exe: "\\\\127.0.0.1\\x\\bgi_mcp_test_game.exe" }),
+    check(mine, { biz: "a", exe: `${game}:x` }),
+  ]), [0, 4, 4, 4, 4, 4, 4, 0, 7, 7, 7]);
+  ok(`免 UAC 的输入检查：路径里有链接的、网络位置都不收；只收官方签名的游戏，别的公司签名的、改了名的、没签名的、参数不收的都拒绝（真游戏试了 ${installed.length} 个）`);
 }
 
 // 同样的传法，去掉提权（不弹权限框），并多放行一个只检查的 Check：脚本完整到达、参数和退出码都对
@@ -94,7 +116,7 @@ async function sendTests(ok, tmp) {
   const game = copyCmd(join(mine.dir, "bgi_mcp_test_game.exe")), renamed = copyCmd(join(mine.dir, "YuanShen.exe"));
   assert.deepEqual(await Promise.all([mine.send({ biz: "a", exe: game, args: "" }), official.send({ biz: "hk4e_cn", exe: renamed, args: "" })]), [0, 4]);
   const command = readFileSync(join(official.dir, "command.txt"), "utf8"), script = command.match(/FromBase64String\('([^']+)'\)/)[1];
-  assert.ok(script.length <= 4096 && command.length < 8000, `脚本压缩后 ${script.length} 字符，整条命令 ${command.length} 字符`);
+  assert.ok(script.length <= 6144 && command.length < 8000, `脚本压缩后 ${script.length} 字符，整条命令 ${command.length} 字符`);
 
   const dummy = join(mine.dir, "bgi_mcp_test_close.exe"); // 按名字关，所以不和别的测试重名
   copyFileSync(process.execPath, dummy);
@@ -111,17 +133,20 @@ async function installTests(ok, tmp) {
   const dir = join(tmp, "uac"), ctl = join(dir, "ctl");
   mkdirSync(join(ctl, "status"), { recursive: true });
   mkdirSync(join(dir, "pd"));
-  writeFileSync(join(ctl, "game-control.ps1"), uacFree.split("$ControlScript = @'\n")[1].split("\n'@\n")[0]);
+  mkdirSync(join(dir, "game"));
+  writeFileSync(join(ctl, "game-control.ps1"), swap(uacFree.split("$ControlScript = @'\n")[1].split("\n'@\n")[0], "[void][Diagnostics.Process]::Start($si)", "Start-Test $si"));
   assert.doesNotMatch(uacFree.replace(/^\s*#.*$/gm, ""), /\$env:(ProgramData|SystemRoot|windir)/i, "用户自己的环境变量也会带进提权的程序，不能拿来定位置");
   const make = "    [void][IO.Directory]::CreateDirectory($Root, $Rights)\n";
   writeFileSync(join(dir, "install.ps1"), [
     ["(New-Object Security.Principal.WindowsPrincipal $me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)", "$true"],
-    ["            Lock-Task $pair[0]\n", "            if ($global:failAt -eq $pair[0]) { throw 'simulated' }\n"],
+    ["            Lock-Task $name\n", "            if ($global:failAt -eq $name) { throw 'simulated' }\n"],
     ["[Environment]::GetFolderPath('CommonApplicationData')", "$global:data"],
     ["'O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)'", "('O:' + $global:sid + 'D:P(A;OICI;FA;;;' + $global:sid + ')')"],
     [make, `    if ($global:racer) { Add-Foreign }\n${make}`],
   ].reduce((text, [from, to]) => swap(text, from, to), withCmd()));
   copyCmd(join(dir, "bgi_mcp_test_game.exe"));
+  copyCmd(join(dir, "game", "bgi_mcp_test_game.exe"));
+  symlinkSync(join(dir, "game"), join(dir, "game-link"), "junction");
   writeFileSync(join(dir, "bgi_mcp_unsigned.exe"), "x");
   writeFileSync(join(dir, "drive.ps1"), `param([string]$Dir)
 $ErrorActionPreference = 'Stop'
@@ -133,7 +158,8 @@ $global:tasks = @()
 function Get-ScheduledTask { $global:tasks | ForEach-Object { [pscustomobject]@{ TaskName = $_ } } }
 function Unregister-ScheduledTask { param($TaskPath, $TaskName, [switch]$Confirm) $global:tasks = @($global:tasks | Where-Object { $_ -ne $TaskName }) }
 function Register-ScheduledTask { param($TaskPath, $TaskName, $Action, $Principal, $Settings, $Description, [switch]$Force) $global:tasks += $TaskName }
-function New-ScheduledTaskAction {}
+$global:actions = @()
+function New-ScheduledTaskAction { param($Execute, $Argument) $global:actions += [pscustomobject]@{ exe = $Execute; line = $Argument } }
 function New-ScheduledTaskPrincipal {}
 function New-ScheduledTaskSettingsSet {}
 function Add-Foreign { [void][IO.Directory]::CreateDirectory($root); [IO.File]::WriteAllText($keep, 'x') }
@@ -147,6 +173,22 @@ function Try-It([string]$Mode, [string]$Biz = 'a', [string]$Sid = $global:sid, [
 $out = [ordered]@{}
 $out.first = Try-It 'Install'
 $out.rights = [IO.Directory]::GetAccessControl($root).GetSecurityDescriptorSddlForm('Access').Replace($sid, 'me')
+
+# Exactly what the task would run, with a script that only writes down what reaches it, and one harmless made-up variable to clear
+$out.lines = @($global:actions | ForEach-Object { $_.line.Replace($root, 'ROOT') })
+$launcher = Join-Path $root 'game-control.cmd'
+$out.left = [IO.File]::ReadAllText($launcher).Contains('{')
+[IO.File]::WriteAllText($launcher, [IO.File]::ReadAllText($launcher).Replace(' DEVPATH)', ' DEVPATH BGI_MCP_TEST_VAR)'))
+[IO.File]::WriteAllText((Join-Path $root 'game-control.ps1'), 'param($Action, $Game) [IO.File]::WriteAllText($PSScriptRoot + "\\seen.txt", (@($Action, $Game, "[$env:BGI_MCP_TEST_VAR]", $env:PATH, $env:ComSpec, $env:windir) -join "|"))')
+$env:BGI_MCP_TEST_VAR = 'x'
+$si = New-Object Diagnostics.ProcessStartInfo $global:actions[1].exe, $global:actions[1].line
+$si.WindowStyle = 'Hidden' # through the shell: no pipes, as in a task. conhost stops at once when its input is a closed pipe
+$p = [Diagnostics.Process]::Start($si)
+$out.ended = $p.WaitForExit(20000)
+$env:BGI_MCP_TEST_VAR = $null
+$out.seen = [IO.File]::ReadAllText((Join-Path $root 'seen.txt'))
+$out.system = [Environment]::SystemDirectory
+
 $out.unsigned = Try-It 'Install' 'unsigned'
 $out.otherUser = Try-It 'Install' 'a' 'S-1-5-21-1'
 $out.again = Try-It 'Install'
@@ -188,24 +230,34 @@ $out.old = Try-It 'Install'
 $out.oldKept = Test-Path -LiteralPath $keep
 
 # The control script itself, with a real but hidden start of a copy of cmd.exe that ends at once
-$exe = Join-Path $Dir 'bgi_mcp_test_game.exe'
+$exe = Join-Path $Dir 'game\\bgi_mcp_test_game.exe'
 $signer = (Get-AuthenticodeSignature -LiteralPath $exe).SignerCertificate.Thumbprint
 $status = Join-Path $Dir 'ctl\\status\\Start-bgi_mcp_test_game.json'
 $global:held = $null
-function Start-Process { param($FilePath, $WorkingDirectory, $ArgumentList)
+function Start-Test($si) {
     $global:held = $false
-    try { [IO.File]::Open($FilePath, 'Open', 'ReadWrite', 'ReadWrite').Dispose() } catch { $global:held = $true }
-    $p = Microsoft.PowerShell.Management\\Start-Process -FilePath $FilePath -ArgumentList $ArgumentList -WindowStyle Hidden -PassThru -Wait
+    try { [IO.File]::Open($si.FileName, 'Open', 'ReadWrite', 'ReadWrite').Dispose() } catch { $global:held = $true }
+    $global:folderHeld = $false
+    try { [IO.Directory]::Move((Join-Path $Dir 'game'), (Join-Path $Dir 'game-moved')) } catch { $global:folderHeld = $true }
+    $global:direct = -not $si.UseShellExecute
+    $si.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::Start($si)
+    $p.WaitForExit()
     $global:exit = $p.ExitCode
 }
-function Start-Fixed([string]$With) {
-    & (Join-Path $Dir 'ctl\\game-control.ps1') -Action Start -Process bgi_mcp_test_game -Exe $exe -GameArgs '/c exit 7' -Signer $With
+function Start-Fixed([string]$With, [string]$At = $exe) {
+    $json = @{ games = @{ a = @{ process = 'bgi_mcp_test_game'; exe = $At; args = '/c exit 7'; signer = $With } } } | ConvertTo-Json -Depth 4
+    [IO.File]::WriteAllText((Join-Path $Dir 'ctl\\game-control.json'), $json)
+    & (Join-Path $Dir 'ctl\\game-control.ps1') -Action Start -Game a
     ([IO.File]::ReadAllText($status) | ConvertFrom-Json).method
 }
 $out.mismatch = Start-Fixed ('0' * 40)
+$out.linked = Start-Fixed $signer (Join-Path $Dir 'game-link\\bgi_mcp_test_game.exe')
 $out.notStarted = $null -eq $global:held
+& (Join-Path $Dir 'ctl\\game-control.ps1') -Action Start -Game b
+$out.unknown = $LASTEXITCODE
 $out.started = Start-Fixed $signer
-$out.held = $global:held
+$out.held = @($global:held, $global:folderHeld, $global:direct)
 $out.exit = $global:exit
 [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Dispose() # let go afterwards
 $busy = [IO.File]::Open($exe, 'Open', 'ReadWrite', 'ReadWrite')
@@ -226,8 +278,12 @@ $busy.Dispose()
   assert.deepEqual([out.race, out.raceKept], [off(6, true), true], "刚删完就被别人抢先建了同名文件夹，要看得出来，不往里放东西");
   assert.deepEqual([out.oldRights, out.old, out.oldKept], ["D:PAI(A;OICI;FA;;;me)", on(0), false], "以前的版本装过的照样能重新启用");
   ok("免 UAC 的文件夹：建出来就带权限；换成链接、换成别人的文件夹、抢先建一个，都不会误删，也不会往里放脚本");
-  assert.deepEqual([out.mismatch, out.notStarted], ["signature_mismatch", true]);
-  assert.deepEqual([out.started, out.held, out.exit], ["started", true, 7], "从验签到启动，别的程序写不了游戏文件，游戏照样能启动");
+  assert.deepEqual(out.lines, ["Close", "Start"].map((x) => `--headless "${out.system}\\cmd.exe" /d /c "ROOT\\game-control.cmd" ${x} a`), "任务里只有两个固定的词，没有路径和参数");
+  const windows = out.system.replace(/\\[^\\]+$/, "");
+  assert.deepEqual([out.left, out.ended, out.seen], [false, true, ["Start", "a", "[]", `${out.system};${windows};${out.system}\\Wbem`, `${out.system}\\cmd.exe`, windows].join("|")]);
+  ok("免 UAC 的任务：先经过 .cmd 摆正环境变量，再启动 PowerShell，动作和区服带得到");
+  assert.deepEqual([out.mismatch, out.linked, out.notStarted, out.unknown], ["signature_mismatch", "failed", true, 4], "证书不对、路径里有链接、没登记的区服都不启动");
+  assert.deepEqual([out.started, out.held, out.exit], ["started", [true, true, true], 7], "从验签到启动，别的程序写不了游戏文件，也换不掉它所在的文件夹；直接启动，不经过外壳");
   assert.equal(out.busy, "failed", "有程序正开着它写，就不启动");
   ok("免 UAC 启动：验签到启动之间占住游戏文件，别的程序换不掉");
 }

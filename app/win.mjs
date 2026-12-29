@@ -100,7 +100,7 @@ const readJson = (file) => JSON.parse(readFileSync(file, "utf8").replace(/^\uFEF
 
 // 免 UAC（可选）。文件夹名和任务名沿用早期版本的：整台电脑只有一份，以前启用过的不用重来。
 // 启用后 %ProgramData%\BetterGI-MCP 里有两个专职任务用的脚本，game-control.json 记着每个区服登记的
-// 游戏本体和启动参数。任务本身不读这个文件（路径写死在任务里），这里只用它判断任务和当前要开的游戏对不对得上
+// 游戏本体、启动参数和签名证书，只有管理员能改。任务照它做；这里只用它判断任务和当前要开的游戏对不对得上
 export const UAC_FREE_DIR = join(process.env.ProgramData || "C:\\ProgramData", "BetterGI-MCP");
 export const uacFreeGames = () => { try { return readJson(join(UAC_FREE_DIR, "game-control.json")).games ?? {}; } catch { return {}; } };
 const taskRun = async (name) => (await quick("task-run", { name })).ok === true;

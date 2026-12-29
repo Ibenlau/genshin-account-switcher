@@ -178,7 +178,7 @@ function Show-Texts {
     }
     $ui.AddBtn.Content = '+  ' + (T 'add')
     $ui.Hint.Text = T 'hint'
-    $ui.UacText.Text = T $(if (Test-NoUac) { 'uacOn' } else { 'uacOff' })
+    $ui.UacText.Text = T $(if (-not (Test-NoUac)) { 'uacOff' } elseif ($script:uac.games.($script:pref.game).outdated) { 'uacOld' } else { 'uacOn' })
     $ui.UacBtn.Content = T $(if (Test-NoUac) { 'uacDisable' } else { 'uacEnable' })
 }
 # The row stays hidden until the state is known

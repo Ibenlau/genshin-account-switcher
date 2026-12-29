@@ -300,6 +300,9 @@ try {
     Save-Shot '12-uac-on'
     Click $ui.UacBtn; Click-Answer 1; Wait-Idle 'off'
     Assert ((Get-Calls)[-1] -eq '["uac-free","off"]' -and $ui.UacText.Text -eq (T 'uacOff')) 'off again'
+    Reset-To @{ uac = $true; uacOld = $true }
+    Assert ($ui.UacText.Text -eq (T 'uacOld')) 'set up by an earlier version: says to turn it on again'
+    Save-Shot '21-uac-old'
     Reset-To @{ badArgs = $true }
     Click $ui.UacBtn; Wait-Idle 'options not accepted'
     Assert (-not (Test-Asking) -and $ui.Status.Text -eq (T 'err.UAC_FREE_ARGS' @{ args = '-logFile x' })) 'options not accepted: says so'

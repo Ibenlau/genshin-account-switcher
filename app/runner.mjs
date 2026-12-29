@@ -36,6 +36,8 @@ async function expireWork(f) {
 export function checkArgv(argv) {
   if (!Array.isArray(argv) || !argv.length || argv.some((a) => typeof a !== "string")) throw new AccountError("BAD_ARGS", "请求格式不对");
   if (!RUNNER_COMMANDS.has(argv[0])) throw new AccountError("BAD_ARGS", `执行器不做 ${argv[0]}，只做账号命令`);
+  // 队列里的文件谁都能放：正常的命令没几个参数，也没有控制字符
+  if (argv.length > 32 || argv.some((a) => a.length > 1024 || /[\0-\x1f\x7f]/.test(a))) throw new AccountError("BAD_ARGS", "请求的参数太多、太长，或者有控制字符");
   if (argv.includes("--store")) throw new AccountError("BAD_ARGS", "执行器的数据目录是固定的，不接受 --store");
 }
 
