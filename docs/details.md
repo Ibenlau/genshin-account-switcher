@@ -195,6 +195,7 @@ accounts verify                        # 逐个试着解密，看还能不能用
 accounts export-list                   # 脱敏清单，看哪几个号很久没登、可能快过期
 accounts edit B号 --status expired     # 标记登录失效
 accounts add --update B号              # 重新登录 B，覆盖旧的登录状态
+accounts restore                       # 账号库坏了时换回上一份，见“安全”；没坏就什么也不做
 accounts remove B号                    # 只删记录，不动注册表
 accounts edit A号 --protect            # 开启保护，AI 和 --lab 动不了它；--unprotect 取消
 
@@ -222,7 +223,8 @@ HoYoverse 版加 `--game hk4e_global`，`<账号>` 写 id 或备注名都行；�
 | `HELPER_FAILED` | 切号要用的 PowerShell 没起来或没答复，不是号坏了；存下的号没有动，再试一次，一直这样多半是杀毒软件或系统策略拦了它 |
 | `REGISTRY_WRITE_FAILED` | 写登录状态失败，`details.rolled_back` 说明现在是不是和切换前一样（写到一半才失败的其他错误码也会带） |
 | `STORE_WRITE_FAILED` | 账号库存不了（磁盘满、文件被占用），登录状态没有改动 |
-| `STORE_BROKEN` | 账号库 `data\accounts.json` 读不了，所有号都用不了；文件没有动，先别删：有备份就换回去，没有就把它改个名字，再重新存号 |
+| `STORE_BROKEN` | 账号库 `data\accounts.json` 坏了或者不见了，所有号都用不了；什么也没动，先别删；`details.can_restore` 是 `true` 时有上一份能用：重新打开小窗口会问你要不要换回去，命令行用 `restore`；是 `false` 就把它改个名字，再重新存号 |
+| `STORE_NOT_BROKEN` | `restore` 时账号库是好的，不用恢复，什么也没改 |
 | `ACCOUNT_PROTECTED` | 这个号开了保护，AI 或 `--lab` 不能动它，什么也没改；请你自己在切号窗口里操作；`details.unknown_login` 是 `true` 时是认不出现在登的是谁，可能就是开了保护的号，先进一次大世界再存；`details.protected_without_uid` 也是 `true` 时进了也分不清，先给开了保护的那个号补上 UID，见“账号保护” |
 | `ALREADY_SAVED` | `--update` 时，现在登录的是另一条已经存过的号，没有覆盖 |
 | `RUNNER_POINTS_ELSEWHERE` | 账号执行器归另一个文件夹里的切号器用（`details.points_to`），请到那边切号，见上面 |
@@ -298,6 +300,12 @@ HoYoverse 版切号要改游戏目录里的 `GenshinImpact_Data\SDKCaches\HoYoPa
 - 同一时间只允许一条命令改账号库或注册表，用 `data/accounts.lock` 加锁，锁里记着进程号和随机串，只有拿锁的那条命令能释放它；那个进程已经不在，或者锁超过 15 分钟，才当成残留清掉
 - 账号执行器是普通权限，只接受账号命令（不接受换数据目录、启用卸载这类设置命令）；只有免 UAC 的两个专职任务是管理员权限，且只做关、开登记的那一份游戏
 
+- 每次写账号库之前，把原来那份留成 `data\accounts.json.bak`，只留一代；坏的不会盖掉它
+- 账号库坏了或被误删，用小窗口或 `restore` 换回上一份，坏的那份改名成 `accounts.json.broken` 留着
+  - 坏掉之前最后一次改动不在里面，刚存的号、改的名、开的保护都要看一眼；所以只能你自己来，AI 做会被拒绝
+  - 换回以后打开游戏进一次大世界；在那之前只认得出和存档一模一样的登录，认不出会先问你，免得把号存混
+  - 没坏时不给换：上一份里的登录状态更旧，当“撤销”用会掉登录
+  - 刚删掉的号，加密后的登录记录还会在 `.bak` 里留到下一次改动；想从头来，把 `accounts.json` 和 `.bak` 都挪走
 ## 测试
 
 ```powershell

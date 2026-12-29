@@ -6,14 +6,16 @@ import { fileURLToPath } from "node:url";
 import { AccountError, DEFAULT_GAME, createSwitcher } from "./core.mjs";
 import { addAccount } from "./add.mjs";
 import { exportList } from "./export-list.mjs";
+import { restoreStore } from "./restore.mjs";
 import { DATA_DIR, createService, requireInstalled } from "./service.mjs";
-import { fileStore } from "./store.mjs";
+import { fileAudit, fileStore } from "./store.mjs";
 import { verifyStore } from "./verify.mjs";
 
 const USAGE = `用法：node accounts.mjs <命令> [参数]
   list                         列出已保存的账号（--game 只看一个区服）
   export-list                  脱敏清单：区服、备注名、UID、状态、最后切换时间、多少天没登录，放得最久的在前（--game 只看一个区服）
   verify                       逐个试着解密存过的号，看还能不能用。只读，不动登录状态。搬家、换电脑后用
+  restore                      账号库坏了（STORE_BROKEN）时，换回上一份。坏的那份改名留着；没坏就什么也不做
   current                      当前注册表里登录的是哪个号、游戏开着没有
   add [--alias 名] [--update 账号] [--force-close] [--discard-unsaved]
                                加新号，一次做完：清掉登录态、启动游戏，等你扫码登录、进到游戏里后自动存下来。
@@ -108,7 +110,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const dir = storeArg >= 0 && argv[storeArg + 1] ? resolve(argv[storeArg + 1]) : DATA_DIR;
     if (dir === DATA_DIR) requireInstalled();
     const svc = createService({ win: await import("./win.mjs"), dir });
-    const { _: [cmd, sub], lab = false, force = false } = parseArgs(argv);
+    const { _: [cmd, sub], lab = false, force = false, "by-ai": byAi = false } = parseArgs(argv);
     let result;
     if (cmd === "serve-queue") result = { handled: await svc.serveQueue(run) }; // 执行器任务自己用
     else if (cmd === "runner") result = await svc.runner(sub, { force });
@@ -116,6 +118,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     else if (cmd === "attach") result = { bettergi: await attachBetterGi(lab) };
     else if (cmd === "export-list") result = await run(argv, { store: fileStore(dir) }); // 只读账号库文件，不碰注册表，不用绕道执行器
     else if (cmd === "verify") result = await verifyStore(fileStore(dir), (await import("./win.mjs")).dpapi);
+    else if (cmd === "restore") result = await restoreStore(fileStore(dir), { audit: fileAudit(dir), guarded: lab || byAi });
     // Claude 桌面版这类应用商店版客户端里，注册表是私有副本（2026-12-17 实测），自动交给执行器
     // 加号要等几分钟，进度写到标准错误，给切号窗口（panel.ps1）显示
     else result = await svc.exec((args, deps) => run(args, deps, { onProgress: (stage) => process.stderr.write(`progress:${stage}\n`) }), argv);

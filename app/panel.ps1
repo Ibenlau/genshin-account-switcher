@@ -68,6 +68,7 @@ $script:otherOn = ''       # another region that is running: the game allows onl
 $script:lastRefresh = [DateTime]::MinValue
 $script:closeWarned = $false
 $script:lookedUnsaved = $false
+$script:askedRestore = $false
 $script:labArg = @(if ($Lab) { '--lab' }) # in lab mode accounts.mjs refuses to touch protected accounts
 
 # ---------- state shown in the window ----------
@@ -207,7 +208,7 @@ function Update-List([string]$Message = '', [string]$Kind = 'info') {
         param($r, $c)
         Set-Busy $false
         $script:lastRefresh = [DateTime]::UtcNow
-        if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad'; return }
+        if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad'; if ($r.error.details.can_restore) { Show-Restore }; return }
         $script:data = $r
         $script:gameOn = [bool]$r.current.is_game_running
         $script:otherOn = Get-Other $r.current.other_running
@@ -215,6 +216,20 @@ function Update-List([string]$Message = '', [string]$Kind = 'info') {
         if (-not $c.Message) { Set-Status (Get-GameText) }
         Find-Unsaved
     }
+}
+
+# The file with the saved accounts is damaged or gone, and the previous version of it is fine. Asked once per window
+function Show-Restore {
+    if ($script:askedRestore) { return }
+    $script:askedRestore = $true
+    Show-Ask (T 'restoreTitle') (T 'restoreText') $null @(@((T 'cancel'), 'Btn', $null), @((T 'restoreGo'), 'Primary', {
+        Set-Busy $true (T 'loading')
+        Start-Cli (@('restore') + $script:labArg) $null {
+            param($r)
+            Set-Busy $false
+            if ($r.error) { Set-Status (Get-ErrorText $r.error) 'bad' } else { Update-List (T 'done.storeRestored') 'ok' }
+        }
+    }))
 }
 
 # The two questions every closing/replacing action may need. $Ctx.Again gets ($ctx) with the agreed flags added

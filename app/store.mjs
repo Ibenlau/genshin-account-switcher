@@ -1,7 +1,8 @@
 // 账号库：一个 JSON 文件，凭证字段只存加密后的 Base64。写入先写临时文件再改名，不会写坏一半。
+// 每次写之前，把现在这份另存成 accounts.json.bak，只留这一代。读不了时由用户用它恢复（restore.mjs），不自动换。
 // 改动都要先拿锁（同目录下的 accounts.lock），两个命令同时改时后来的直接报错，不排队。
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AccountError } from "./core.mjs";
 
@@ -51,27 +52,56 @@ export function takeLock(file, busy) {
   throw new AccountError("SWITCH_IN_PROGRESS", busy);
 }
 
+const parse = (text) => {
+  const data = JSON.parse(text);
+  if (!Array.isArray(data?.accounts)) throw new Error("格式不对");
+  return data;
+};
+
 export function fileStore(dir) {
-  const file = join(dir, "accounts.json");
+  const file = join(dir, "accounts.json"), backup = `${file}.bak`;
+  const good = (path) => { try { const text = readFileSync(path, "utf8"); return { text, data: parse(text) }; } catch { return null; } };
+  // can_restore：坏了或者没了，而上一份还能用。只是被别的程序占着、读不到的不算，等一会儿就好
+  const broken = (why, damaged = true) => {
+    const can_restore = damaged && good(backup) !== null;
+    return new AccountError("STORE_BROKEN", `账号库读不了（${file}）：${why}${can_restore ? "。有上一份可以换回去：请用户打开切号窗口按提示恢复，或者自己运行 restore" : ""}`, { can_restore });
+  };
   const lock = (name, busy) => { mkdirSync(dir, { recursive: true }); return takeLock(join(dir, name), busy); };
   return {
     async load() {
-      try {
-        const data = JSON.parse(readFileSync(file, "utf8"));
-        if (!Array.isArray(data.accounts)) throw new Error("格式不对");
-        return data;
-      } catch (e) {
-        if (e.code === "ENOENT") return { version: 1, accounts: [] };
-        throw new AccountError("STORE_BROKEN", `账号库读不了（${file}）：${e.message}`);
+      let text;
+      try { text = readFileSync(file, "utf8"); } catch (e) {
+        if (e.code !== "ENOENT") throw broken(e.message, false);
+        // 从没存过才是空的。文件没了、上一份还在，多半是被误删或被杀毒软件隔离了：当成空的接着存，上一份也会被盖掉
+        if (good(backup)) throw broken("文件不见了");
+        return { version: 1, accounts: [] };
       }
+      try { return parse(text); } catch (e) { throw broken(e.message); }
     },
     async save(data) {
       try {
         mkdirSync(dir, { recursive: true });
+        // 现在这份是好的才留，坏的不能盖掉上一份。留不成也接着存：刚拿到的登录状态比备份要紧
+        const old = good(file);
+        if (old) await writeAtomic(backup, old.text).catch(() => {});
         await writeAtomic(file, JSON.stringify({ ...data, version: 1 }, null, 2));
       } catch (e) {
         throw new AccountError("STORE_WRITE_FAILED", `账号库存不了：${e.message}。看看磁盘是不是满了，或者文件被别的程序占着，再试一次`);
       }
+    },
+    // 用上一份换掉坏的，坏的那份改名留着。change：换上之前要改的地方
+    async restore(change) {
+      try { await this.load(); } catch (e) {
+        if (!e.details?.can_restore) throw e;
+        const { data } = good(backup), next = change(data), kept = `${file}.broken`, backup_time = statSync(backup).mtime.toISOString();
+        try {
+          const had = existsSync(file);
+          if (had) await whileBusy(() => renameSync(file, kept)); // 断在这里也不要紧：文件没了，照样能再恢复一次
+          await writeAtomic(file, JSON.stringify(next, null, 2));
+          return { data: next, backup_time, ...(had && { broken_file: kept }) };
+        } catch (x) { throw new AccountError("STORE_WRITE_FAILED", `账号库存不了：${x.message}。上一份还在，稍后再试一次`); }
+      }
+      throw new AccountError("STORE_NOT_BROKEN", "账号库是好的，不用恢复，什么也没改");
     },
     async lock() { return lock("accounts.lock", "另一个切号或保存正在进行，稍后再试"); },
     // 启动锁：从关游戏、换号到看见游戏进程，全程只许一个在做，免得两边同时拉起游戏。加号要一直拿到用户登录完

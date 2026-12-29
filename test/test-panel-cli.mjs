@@ -26,6 +26,7 @@ const guard = () => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let out;
 if (cmd === "overview") {
+  if (s.storeBroken) fail("STORE_BROKEN", { can_restore: true });
   const a = find(s.current);
   const current = a ? { state: s.entered === false ? "not_entered" : "matched", [s.entered === false ? "expected" : "account"]: a } : { state: s.current ?? "empty" };
   out = { current: { ...current, is_game_running: s.running, other_running: s.other ? [s.other] : [] }, accounts: s.accounts.filter((x) => x.game_biz === biz) };
@@ -68,6 +69,10 @@ if (cmd === "overview") {
   s.accounts.push(...saved);
   save();
   out = { saved, skipped: [] };
+} else if (cmd === "restore") {
+  s.storeBroken = false;
+  save();
+  out = { restored: true };
 } else if (cmd === "attach") {
   out = { bettergi: s.attach ?? null }; // 默认当作 BetterGI 没开
 } else if (cmd === "uac-free") {

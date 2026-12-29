@@ -260,6 +260,15 @@ try {
     Reset-To @{ noLaunch = $true }
     Click (Get-Go 1); Wait-Idle 'no launch'
     Assert ($ui.Status.Text -eq (T 'done.noLaunch' @{ name = 'Beta'; why = (T 'err.LAUNCH_CANCELLED') })) 'says the game did not start'
+    # the file with the accounts is damaged: asks once, puts the previous version back only when agreed
+    Reset-To @{ storeBroken = $true }
+    Assert ((Test-Asking) -and $ui.AskText.Text -eq (T 'restoreText') -and $ui.Status.Text -eq (T 'err.STORE_BROKEN')) 'offers the previous version'
+    Save-Shot '20-restore'
+    Click-Answer 0; Assert ((Get-Calls).Count -eq 0) 'cancel changes nothing'
+    Reset-To @{ storeBroken = $true }; Assert (-not (Test-Asking)) 'does not ask again in the same window'
+    $script:askedRestore = $false
+    Reset-To @{ storeBroken = $true }; Click-Answer 1; Wait-Idle 'restore'
+    Assert ((Get-Calls)[-1] -eq '["restore"]' -and $ui.Status.Text -eq (T 'done.storeRestored') -and $ui.List.Children.Count -gt 1) 'back, and the list is shown'
     Reset-To @{ accounts = @() ; current = $null }
     Assert ($ui.List.Children.Count -eq 1) 'empty text'
     Save-Shot '8-empty'
