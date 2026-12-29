@@ -1,5 +1,5 @@
 // 多账号切换的核心逻辑。注册表、进程、加密、存储都由调用方注入，这里不碰系统，Linux 上也能测。
-// 第 1 期只做“注册表登录态原样快照、写回”；auth_mode 留给第 2 期的通行证票据。
+// 只做一件事：把登录态原样存下来、原样写回去。
 import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { AccountError, accountProtected, maybeProtected, uidUnsure, unsavedLogin } from "./errors.mjs";
@@ -9,7 +9,7 @@ import { encodeUid, judgeLogs, loggedOutSinceEnter, loginMarks, readUid, uidInfo
 export { AccountError, encodeUid, judgeLogs, loggedOutSinceEnter, loginMarks, uidInfoOutdated };
 
 // 加游戏、加区服只加一行。登录态的位置：adl 是注册表里的值名，loginDir 是游戏目录下的文件夹，二选一（见 login.mjs）。
-// uid/uidType：切号时顺带写回的 Last UID 键（binary_utf8_null：UTF-8 文本以 \0 结尾；dword；none）。
+// uid：切号时顺带写回的 Last UID 键，UTF-8 文本以 \0 结尾。
 // lastUidLive：同一局里换号后，游戏会把 Last UID 改成实际登录的号，见 uid.mjs。
 // cacheDir：游戏在 %USERPROFILE%\AppData\LocalLow 下的目录，里面的 UidInfo.txt 是游戏登录时自己写的 UID，用它认号；
 //           output_log.txt 里有游戏本体所在目录，用来探测游戏路径
@@ -17,12 +17,12 @@ export { AccountError, encodeUid, judgeLogs, loggedOutSinceEnter, loginMarks, ui
 export const GAMES = {
   hk4e_cn: {
     name: "原神（米哈游）", key: "Software\\miHoYo\\原神", process: "YuanShen", exe: "YuanShen.exe", cacheDir: "miHoYo\\原神",
-    adl: "MIHOYOSDK_ADL_PROD_CN_h3123967166", uid: "__LastUid___h2153286551", uidType: "binary_utf8_null",
+    adl: "MIHOYOSDK_ADL_PROD_CN_h3123967166", uid: "__LastUid___h2153286551",
     hyp: { key: "HYP_1_1_cn", dir: "games\\Genshin Impact Game" },
   },
   hk4e_global: {
     name: "原神（HoYoverse）", key: "Software\\miHoYo\\Genshin Impact", process: "GenshinImpact", exe: "GenshinImpact.exe", cacheDir: "miHoYo\\Genshin Impact",
-    loginDir: "GenshinImpact_Data/SDKCaches/HoYoPass", uid: "__LastUid___h2153286551", uidType: "binary_utf8_null", lastUidLive: true,
+    loginDir: "GenshinImpact_Data/SDKCaches/HoYoPass", uid: "__LastUid___h2153286551", lastUidLive: true,
     hyp: { key: "HYP_1_0_global", dir: "games\\Genshin Impact game" },
   },
 };
@@ -247,7 +247,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       if (dup) throw new AccountError("ALREADY_SAVED", `现在登录的是已经存过的“${dup.alias}”，不能再覆盖到另一条`);
       const action = a ? "updated" : "created";
       if (!a) {
-        a = { id: randomUUID(), game_biz: gameBiz, auth_mode: "registry_snapshot", sort_order: data.accounts.length, created_at: t };
+        a = { id: randomUUID(), game_biz: gameBiz, sort_order: data.accounts.length, created_at: t };
         a.alias = alias || explicitUid || detected || `账号${data.accounts.filter((x) => x.game_biz === gameBiz).length + 1}`;
         data.accounts.push(a);
       } else if (alias) a.alias = alias;
@@ -314,7 +314,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
   }
 
   // 启动游戏本体：先用设置的路径，没设置就用探测到的。工作目录是游戏所在目录。
-  // 以启动后看到游戏进程为准，看不到就报“未确认”。第 2 期的票据参数会接在 launch_args 后面
+  // 以启动后看到游戏进程为准，看不到就报“未确认”。
   async function startGame(g, gameBiz) {
     await refuseElsewhere();
     refuseOpen(await openGames());
@@ -423,7 +423,7 @@ export function createSwitcher({ reg, proc, cipher, store, uidHint = { lastLogin
       if (cur.account === a) return { switched: summary(a, a.id), already_current: true, refreshed };
       unsavedGuard(cur, discardUnsaved);
       const discarded = discardedOf(cur);
-      const uidEntry = a.uid && g.uidType !== "none" ? encodeUid(g.uidType, a.uid) : null;
+      const uidEntry = a.uid ? encodeUid(a.uid) : null;
       const uidBefore = uidEntry ? await reg.read(g.key, g.uid) : undefined;
       const { error, rolledBack } = await changeLogin(data, a.game_biz, {
         to: a,

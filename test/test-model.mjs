@@ -12,7 +12,7 @@ function toolOn(st, biz) {
   const g = GAMES[biz], tick = () => new Date(st.t += 10).toISOString();
   return createSwitcher({
     reg: {
-      read: async (_, name) => (name === g.uid ? st.lastUid && encodeUid(g.uidType, st.lastUid) : st.login && { kind: "binary", bytes: bytesOf(st.login) }),
+      read: async (_, name) => (name === g.uid ? st.lastUid && encodeUid(st.lastUid) : st.login && { kind: "binary", bytes: bytesOf(st.login) }),
       write: async (_, name, e) => { if (name === g.uid) st.lastUid = e && e.bytes.toString().replace(/\0/g, ""); else st.login = e && loginIn(e.bytes); },
     },
     files: { read: async () => (st.login ? [{ name: "x", bytes: bytesOf(st.login) }] : []), write: async (_, files) => { st.login = files.length ? loginIn(files[0].bytes) : null; } },

@@ -28,13 +28,9 @@ export function judgeLogs(log, readLast) {
   return { loggedOut: loggedOutSinceEnter(log), outdated: uidInfoOutdated(log, last), unproven };
 }
 
-export function encodeUid(type, uid) {
-  if (type === "dword") return { kind: "dword", value: Number(uid) >>> 0 };
-  if (type === "binary_utf8_null") return { kind: "binary", bytes: Buffer.concat([Buffer.from(uid, "utf8"), Buffer.from([0])]) };
-  return null;
-}
+export const encodeUid = (uid) => ({ kind: "binary", bytes: Buffer.from(`${uid}\0`, "utf8") });
 const UID = /^\d{1,12}$/;
-const decodeUid = (e) => (e?.kind === "dword" ? String(e.value) : e?.kind === "binary" ? e.bytes.toString("utf8").replace(/\0+$/, "") : "").trim();
+const decodeUid = (e) => (e?.kind === "binary" ? e.bytes.toString("utf8").replace(/\0+$/, "") : "").trim();
 
 // hint：uidHint.lastLogin 的结果。mark：工具上次改动登录态的时间，比它旧的 UidInfo 不信
 // 返回 stale：工具改动以后还没进过游戏；unsure：同一局里换过号，或者连着两局没进过大世界，认不准是哪个

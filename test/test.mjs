@@ -517,7 +517,7 @@ if (process.platform === "win32") {
     assert.equal((await winProcess.close("bgi_mcp_no_such_process")).method, "none", "没开就不关，也不弹权限框");
     ok("真 DPAPI 加解密往返一致，篡改后解不开；查进程、关进程在进程不存在时什么都不做");
 
-    GAMES.lab_test = { name: "测试游戏", key, process: "bgi-mcp-no-such-process", adl: "adl", uid: "uid", uidType: "binary_utf8_null" };
+    GAMES.lab_test = { name: "测试游戏", key, process: "bgi-mcp-no-such-process", adl: "adl", uid: "uid" };
     const dirW = join(tmp, "win");
     const swW = createSwitcher({ reg: winRegistry, proc: winProcess, cipher: dpapi, store: fileStore(dirW), audit: fileAudit(dirW) });
     await winRegistry.write(key, "adl", { kind: "binary", bytes: A });

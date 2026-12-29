@@ -328,7 +328,7 @@ async function reloginTests(ok, tmp) {
         const dir = join(tmp, `unproven-${biz}-${name}`), e = fakeEnv(dir), s = createSwitcher({ ...e.deps, uidHint: winUidHint, now: () => new Date().toISOString() });
         Object.assign(e.launcher, { candidates: [exe], files: new Set([exe]) });
         const put = (bytes) => (keeps ? e.files.dirs.set(folder, [{ name: "x", bytes }]) : loginOnly(e, bytes));
-        const lastUid = (uid) => e.values.set(`${g.key}|${g.uid}`, encodeUid(g.uidType, uid));
+        const lastUid = (uid) => e.values.set(`${g.key}|${g.uid}`, encodeUid(uid));
         mkdirSync(cache, { recursive: true });
         const session = (text) => { if (existsSync(log)) renameSync(log, `${log}.last`); writeFileSync(log, text); };
         for (const [alias, uid, bytes] of [["丙", "100000003", C], ["乙", "100000002", B2], ["甲", "100000001", A]]) {

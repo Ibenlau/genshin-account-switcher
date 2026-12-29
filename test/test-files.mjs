@@ -105,7 +105,7 @@ export async function runFilesTests(ok, tmp) {
     const set = (n, uid) => { e.files.dirs.set(dir, state(n)); e.uidHint.uid = uid; e.uidHint.mtimeMs = e.tick(); e.uidHint.loggedOut = false; };
     // 和真游戏一样：UidInfo 只在这一局第一次进大世界时写，之后换号再进只更新 Last UID
     let first = true;
-    const g = GAMES[biz], lastUid = (uid) => e.values.set(`${g.key}|${g.uid}`, encodeUid(g.uidType, uid));
+    const g = GAMES[biz], lastUid = (uid) => e.values.set(`${g.key}|${g.uid}`, encodeUid(uid));
     const enter = (n, uid) => {
       if (first) set(n, uid); else { e.files.dirs.set(dir, state(n)); Object.assign(e.uidHint, { loggedOut: false, outdated: true }); }
       first = false;
@@ -159,19 +159,19 @@ export async function runFilesTests(ok, tmp) {
     e.files.dirs.set(dir, state(5));
     e.uidHint.outdated = true;
     for (const same of [null, "800000001"]) {
-      if (same) e.values.set(`${g.key}|${g.uid}`, encodeUid(g.uidType, same));
+      if (same) e.values.set(`${g.key}|${g.uid}`, encodeUid(same));
       assert.equal((await s.current(biz)).state, "unsure");
       await rejects(s.capture({ biz }), "UID_UNSURE");
       await rejects(s.switchTo("800000001", { biz }), "UNSAVED_LOGIN");
     }
-    e.values.set(`${g.key}|${g.uid}`, encodeUid(g.uidType, "800000002"));
+    e.values.set(`${g.key}|${g.uid}`, encodeUid("800000002"));
     assert.equal((await s.switchTo("800000001", { biz })).refreshed, "800000002", "更新的是真正登着的那个号");
     assert.deepEqual(e.files.dirs.get(dir), state(1), "800000001 的存档没被盖掉");
     // 米哈游版的 Last UID 不可信：只说认不准
     const c = fakeEnv(join(tmp, "cn-relogin")), k = createSwitcher(c.deps);
     login(c, A, "100000001"); await k.capture({ alias: "甲" });
     login(c, B, "100000001"); c.uidHint.outdated = true;
-    c.values.set(`${GAMES.hk4e_cn.key}|${GAMES.hk4e_cn.uid}`, encodeUid(g.uidType, "100000002"));
+    c.values.set(`${GAMES.hk4e_cn.key}|${GAMES.hk4e_cn.uid}`, encodeUid("100000002"));
     assert.equal((await k.current()).state, "unsure");
     await assert.rejects(k.switchTo("甲"), (x) => x.code === "UNSAVED_LOGIN" && /重新打开/.test(x.message) && !/capture/.test(x.message), "这时候存也会被拒，不能叫人先存");
     ok("同一局里换过号：不信旧的 UidInfo，认不准就不存、不覆盖");
