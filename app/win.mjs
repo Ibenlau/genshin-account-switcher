@@ -116,6 +116,28 @@ const onConsole = async () => (await quick("session")).console !== false;
 // 子会话的桌面通常只有 1920×1080，带标题栏的游戏窗口放不下，会被压矮
 export const OTHER_DESKTOP_ARGS = "-popupwindow -screen-width 1920 -screen-height 1080";
 
+// 关游戏的任务做完了、游戏却还在时，它写下的结果是什么意思
+const CLOSE_WHY = {
+  none: "它没认出开着的游戏：可能不是启用时登记的那一份，也可能 Windows 没告诉它游戏在哪",
+  graceful: "登记的那份关掉了，还有一份开着",
+  forced: "登记的那份关掉了，还有一份开着",
+};
+
+/** 等关游戏的任务做完。先看结果再看进程：任务做完才写结果，写了而游戏还在，就是没关掉，不用再等 */
+export async function waitTaskClosed(running, status, pause = sleep) {
+  for (let i = 0; i < 40; i++) {
+    await pause(1000);
+    let s = status();
+    if (!(await running())) {
+      // 游戏退出和任务写下结果之间有一点间隔
+      for (let k = 0; !s && k < 10; k++) { await pause(300); s = status(); }
+      return { closed: true, method: s?.method ?? "unknown" };
+    }
+    if (s) return { closed: false, method: s.method };
+  }
+  return { closed: false };
+}
+
 export const winProcess = {
   async running(name) { return [].concat((await quick("procs", { name })).pids ?? []); },
   async elsewhere(name) { return [].concat((await quick("procs", { name })).elsewhere ?? []); },
@@ -127,16 +149,9 @@ export const winProcess = {
     if (reg && reg.process === name) {
       const since = Date.now();
       if (await taskRun(`GameClose-${biz}`)) {
-        for (let i = 0; i < 40; i++) {
-          await sleep(1000);
-          if (!(await winProcess.running(name)).length) {
-            // 游戏退出和任务写下结果之间有一点间隔
-            let s = taskStatus("Close", name, since);
-            for (let k = 0; !s && k < 10; k++) { await sleep(300); s = taskStatus("Close", name, since); }
-            return { method: s?.method ?? "unknown", via: "task" };
-          }
-        }
-        note = "免 UAC 任务没能关掉游戏（开着的可能不是启用时登记的那一份游戏），改用权限弹窗";
+        const r = await waitTaskClosed(async () => (await winProcess.running(name)).length > 0, () => taskStatus("Close", name, since));
+        if (r.closed) return { method: r.method, via: "task" };
+        note = `免 UAC 任务没能关掉游戏（${CLOSE_WHY[r.method] ?? "等了 40 秒游戏还在"}），改用权限弹窗`;
       } else note = "免 UAC 任务不可用（可能被删了），改用权限弹窗";
     }
     const r = await ps("close", { name, graceSec: 15 }, 240_000);

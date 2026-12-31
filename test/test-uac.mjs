@@ -9,7 +9,7 @@ import { SAFE_ARGS, createService } from "../app/service.mjs";
 import { fileStore } from "../app/store.mjs";
 import { checkArgv } from "../app/runner.mjs";
 import { rejects } from "./test-fake.mjs";
-import { winLauncher } from "../app/win.mjs";
+import { waitTaskClosed, winLauncher } from "../app/win.mjs";
 
 const read = (name) => readFileSync(join(import.meta.dirname, "..", "app", name), "utf8").replaceAll("\r\n", "\n");
 const accountsScript = read("win-accounts.ps1"), uacFree = read("uac-free.ps1");
@@ -52,6 +52,16 @@ async function planTests(ok, tmp) {
   await assert.rejects(svc.uacFree("off"), /不是这里建的/);
   for (const argv of [Array(33).fill("list"), ["switch", "x".repeat(1025)], ["edit", "a\nb"], ["edit", "a\0b"]]) assert.throws(() => checkArgv(argv), { code: "BAD_ARGS" });
   checkArgv(["profile", "--exe", "D:\\原神\\YuanShen.exe", "--args", "-popupwindow -monitor 1"]);
+
+  // 等关游戏的任务：第 gone 秒游戏退出，第 done 秒任务写下结果
+  const wait = async (gone, done, method = "graceful") => {
+    let t = 0;
+    const r = await waitTaskClosed(async () => t < gone, () => (t >= done ? { method } : null), async (ms) => { t += ms / 1000; });
+    return [r.closed, r.method, Math.round(t)];
+  };
+  assert.deepEqual(await Promise.all([wait(3, 3), wait(3, 4), wait(3, 99), wait(99, 2, "none"), wait(99, 99)]),
+    [[true, "graceful", 3], [true, "graceful", 4], [true, "unknown", 6], [false, "none", 2], [false, undefined, 40]], "任务说没关成就马上换办法，不等满 40 秒");
+  ok("免 UAC 关游戏：游戏退了就继续，任务没关成马上改用权限弹窗，不干等");
 
   // 任务先跑的那个 .cmd：在 PowerShell 起来之前把用户能改的环境变量摆正。只核对写法，不真的设那些变量
   const lines = uacFree.split("$Launcher = @'\n")[1].split("\n'@\n")[0].split("\n");
