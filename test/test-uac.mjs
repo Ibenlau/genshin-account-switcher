@@ -43,10 +43,10 @@ async function planTests(ok, tmp) {
   await setArgs("-logFile x", "-logFile y");
   await rejects(svc.uacFree("on"), "UAC_FREE_ARGS");
   await setArgs("", "");
-  win.uacFreeGames = () => ({ hk4e_cn: { exe: "a", args: "", signer: "x" }, hk4e_global: { exe: "b", args: "" } });
+  win.uacFreeGames = () => ({ hk4e_cn: { exe: "a", args: "", signer: "x", version: 2 }, hk4e_global: { exe: "b", args: "", signer: "x" } });
   win.winTasks.query = async () => ({ exists: true });
   const { games } = await svc.uacFree("status");
-  assert.deepEqual([games.hk4e_cn.outdated, games.hk4e_global.outdated], [undefined, true], "旧版装的要说出来，不然一直用不上新的防护");
+  assert.deepEqual([games.hk4e_cn.outdated, games.hk4e_global.outdated], [undefined, true], "旧版装的要说出来，不然关游戏一直弹框");
   code = 6;
   await assert.rejects(svc.uacFree("on"), /不是这里建的/);
   await assert.rejects(svc.uacFree("off"), /不是这里建的/);
@@ -125,8 +125,9 @@ async function sendTests(ok, tmp) {
   const mine = setup("uac-send", withCmd()), official = setup("uac-send-official", uacFree);
   const game = copyCmd(join(mine.dir, "bgi_mcp_test_game.exe")), renamed = copyCmd(join(mine.dir, "YuanShen.exe"));
   assert.deepEqual(await Promise.all([mine.send({ biz: "a", exe: game, args: "" }), official.send({ biz: "hk4e_cn", exe: renamed, args: "" })]), [0, 4]);
-  const command = readFileSync(join(official.dir, "command.txt"), "utf8"), script = command.match(/FromBase64String\('([^']+)'\)/)[1];
-  assert.ok(script.length <= 6144 && command.length < 8000, `脚本压缩后 ${script.length} 字符，整条命令 ${command.length} 字符`);
+  const command = readFileSync(join(official.dir, "command.txt"), "utf8");
+  assert.ok(command.length < 16_000, `整条命令 ${command.length} 字符，最多 32767`);
+  assert.ok(command.includes("function Get-Mine") && !/DeflateStream|EncodedCommand/.test(command), "明文传：压缩、编码过的会被杀毒软件当成木马，用户也看不懂");
 
   const dummy = join(mine.dir, "bgi_mcp_test_close.exe"); // 按名字关，所以不和别的测试重名
   copyFileSync(process.execPath, dummy);
@@ -135,7 +136,7 @@ async function sendTests(ok, tmp) {
     await new Promise((r, e) => child.once("spawn", r).once("error", e));
     assert.equal((await mine.runPlain("close", { name: "bgi_mcp_test_close", graceSec: 1 })).method, "forced");
   } finally { child.kill(); }
-  ok(`要管理员权限的步骤：整段脚本压缩后放在命令里传（${script.length} 字符），能完整到达，参数和退出码都对，能关掉指定的程序`);
+  ok(`要管理员权限的步骤：整段脚本明文放在命令里传（${command.length} 字符），能完整到达，参数和退出码都对，能关掉指定的程序`);
 }
 
 // uac-free.ps1 真跑一遍，计划任务命令换成假的，%ProgramData% 换成临时目录，“只有管理员能改”换成“只有自己能改”
@@ -273,6 +274,26 @@ $out.exit = $global:exit
 $busy = [IO.File]::Open($exe, 'Open', 'ReadWrite', 'ReadWrite')
 $out.busy = Start-Fixed $signer
 $busy.Dispose()
+
+# Close, with a stand-in for the list of processes. Only what is registered here is closed
+function Get-CimInstance([string]$ClassName, [string]$Filter) {
+    if ($global:broken) { throw 'simulated' }
+    if ($Filter -ne "Name='bgi_mcp_test_game.exe' AND SessionId=$([Diagnostics.Process]::GetCurrentProcess().SessionId)") { throw $Filter }
+    foreach ($x in $global:list) { if ($global:closed -notcontains $x.id) { [pscustomobject]@{ ProcessId = $x.id; ExecutablePath = $x.path } } }
+}
+function Get-Process([int]$Id, $ErrorAction) {
+    New-Object Text.StringBuilder | Add-Member -PassThru NoteProperty Id $Id | Add-Member -PassThru ScriptMethod CloseMainWindow { $global:closed += $this.Id; $true }
+}
+function Close-Fixed($list) {
+    $global:list = @($list | ForEach-Object { @{ id = $_[0]; path = $_[1] } })
+    $global:closed = @()
+    & (Join-Path $Dir 'ctl\\game-control.ps1') -Action Close -Game a
+    ([IO.File]::ReadAllText($status.Replace('Start-', 'Close-')) | ConvertFrom-Json).method + ':' + ($global:closed -join ',')
+}
+$out.close = @((Close-Fixed @()), (Close-Fixed @(, @(1, $exe))), (Close-Fixed @(, @(1, 'D:\\other.exe'))), (Close-Fixed @(, @(1, $null))),
+    (Close-Fixed @(@(1, $exe), @(2, $null))))
+$global:broken = $true
+$out.close += Close-Fixed @(, @(1, $exe))
 [Console]::Out.WriteLine(($out | ConvertTo-Json -Depth 4 -Compress))
 `);
   const ran = await ps([join(dir, "drive.ps1"), "-Dir", dir]);
@@ -296,6 +317,8 @@ $busy.Dispose()
   assert.deepEqual([out.started, out.held, out.exit], ["started", [true, true, true], 7], "从验签到启动，别的程序写不了游戏文件，也换不掉它所在的文件夹；直接启动，不经过外壳");
   assert.equal(out.busy, "failed", "有程序正开着它写，就不启动");
   ok("免 UAC 启动：验签到启动之间占住游戏文件，别的程序换不掉");
+  assert.deepEqual(out.close, ["none:", "graceful:1", "none:", "unreadable:", "graceful:1", "failed:"], "只关登记的那一份；读不到在哪的不关，也不说成没在跑；出错也写结果");
+  ok("免 UAC 关游戏：只关登记的那一份，读不到游戏在哪时照实说，不按名字关");
 }
 
 export async function runUacTests(ok, tmp) {

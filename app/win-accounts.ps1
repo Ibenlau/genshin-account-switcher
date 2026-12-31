@@ -74,17 +74,14 @@ $CloseCodes = @{ none = 10; graceful = 11; forced = 12 }
 $TaskFolder = '\BetterGI-MCP\' # name used by early versions; kept, so tasks set up then still work
 
 # Run a piece of script elevated via the UAC prompt and wait. Returns the exit code, or $null when the user cancels (Win32 1223).
-# The whole script travels in the command itself, no file is run. Comment lines and indents are left out and the rest is compressed:
+# The whole script travels in the command itself, no file is run: a file could be swapped before it starts. It travels as readable text,
+# so the user (details of the UAC prompt) and antivirus can see what runs. Only comment lines and indents are left out:
 # a command line can have 32,767 characters. PowerShell and its modules come from Windows only.
 function Invoke-Elevated([string] $Script, [string] $Arguments = '') {
-    $bytes = [Text.Encoding]::UTF8.GetBytes(($Script -replace '(?m)^[ \t]*(#.*)?\r?\n|^[ \t]+', ''))
-    $packed = New-Object IO.MemoryStream
-    $deflate = New-Object IO.Compression.DeflateStream $packed, ([IO.Compression.CompressionLevel]::Optimal)
-    $deflate.Write($bytes, 0, $bytes.Length)
-    $deflate.Dispose()
-    # In double quotes on the command line, so only single quotes inside
-    $command = '$env:PSModulePath = $PSHOME + ''\Modules''; $ErrorActionPreference = ''Stop''; $s = [IO.MemoryStream][Convert]::FromBase64String(''' + [Convert]::ToBase64String($packed.ToArray()) +
-        '''); & ([scriptblock]::Create((New-Object IO.StreamReader (New-Object IO.Compression.DeflateStream $s, ([IO.Compression.CompressionMode]''Decompress''))).ReadToEnd())) ' + $Arguments
+    $text = $Script -replace '(?m)^[ \t]*(#.*)?\r?\n|^[ \t]+', ''
+    $command = '$env:PSModulePath = $PSHOME + ''\Modules''; $ErrorActionPreference = ''Stop''; & {' + "`n" + $text + "`n} " + $Arguments
+    # In double quotes on the command line: a quote inside gets a backslash, and backslashes right before one are doubled
+    $command = $command -replace '(\\*)"', '$1$1\"'
     $si = New-Object System.Diagnostics.ProcessStartInfo
     $si.FileName = [Environment]::SystemDirectory + '\WindowsPowerShell\v1.0\powershell.exe'
     $si.Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -Command "' + $command + '"'

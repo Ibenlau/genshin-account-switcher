@@ -73,22 +73,29 @@ $Process = $g.process
 $Exe = $g.exe
 if ($Exe -notmatch '^[A-Za-z]:[\\/]' -or -not (Test-Path -LiteralPath $Exe -PathType Leaf) -or ([IO.Path]::GetFileName($Exe) -ine ($Process + '.exe'))) { exit 4 }
 $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
-function Get-Mine { @(Get-Process -Name $Process -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $session -and $_.Path -and ($_.Path -ieq $Exe) }) }
+# Asked through WMI: for a running game Get-Process gives an empty Path, even to an administrator
+function Get-Here { @(Get-CimInstance Win32_Process -Filter ("Name='" + $Process + ".exe' AND SessionId=" + $session)) }
+function Get-Mine { @(Get-Here | Where-Object { $_.ExecutablePath -ieq $Exe } | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }) }
 $method = 'none'
 if ($Action -eq 'Close') {
-    $procs = Get-Mine
-    if ($procs.Count -gt 0) {
-        foreach ($p in $procs) { try { [void]$p.CloseMainWindow() } catch {} }
-        $deadline = (Get-Date).AddSeconds(15)
-        while ((Get-Date) -lt $deadline -and (Get-Mine).Count -gt 0) { Start-Sleep -Milliseconds 500 }
-        $left = Get-Mine
-        $method = 'graceful'
-        if ($left.Count -gt 0) {
-            foreach ($p in $left) { try { $p.Kill() } catch {} }
-            foreach ($p in $left) { try { [void]$p.WaitForExit(10000) } catch {} }
-            $method = 'forced'
+    try {
+        $procs = Get-Mine
+        if ($procs.Count -gt 0) {
+            foreach ($p in $procs) { try { [void]$p.CloseMainWindow() } catch {} }
+            $deadline = (Get-Date).AddSeconds(15)
+            while ((Get-Date) -lt $deadline -and (Get-Mine).Count -gt 0) { Start-Sleep -Milliseconds 500 }
+            $left = Get-Mine
+            $method = 'graceful'
+            if ($left.Count -gt 0) {
+                foreach ($p in $left) { try { $p.Kill() } catch {} }
+                foreach ($p in $left) { try { [void]$p.WaitForExit(10000) } catch {} }
+                $method = 'forced'
+            }
+        } elseif (@(Get-Here | Where-Object { -not $_.ExecutablePath }).Count -gt 0) {
+            # Something with this name runs here and Windows does not say from where. Not closed: the name alone proves nothing
+            $method = 'unreadable'
         }
-    }
+    } catch { $method = 'failed' }
 } else {
     $method = 'failed'
     $hold = $null
@@ -198,7 +205,7 @@ try {
     Set-Content -LiteralPath $cmd -Value ($text -replace '\r?\n', "`r`n") -Encoding ASCII
     # Also read by win.mjs, to see whether the tasks fit the current game path. Written before the tasks, which need it
     $info = @{}
-    foreach ($g in $list) { $info[$g.biz] = @{ process = $g.process; exe = $g.exe; args = [string]$g.args; signer = $g.signer } }
+    foreach ($g in $list) { $info[$g.biz] = @{ process = $g.process; exe = $g.exe; args = [string]$g.args; signer = $g.signer; version = 2 } }
     $json = @{ games = $info; installed_at = (Get-Date).ToUniversalTime().ToString('o') } | ConvertTo-Json -Depth 4 -Compress
     Set-Content -LiteralPath ($Root + '\game-control.json') -Value $json -Encoding UTF8
 

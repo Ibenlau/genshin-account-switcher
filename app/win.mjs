@@ -118,7 +118,8 @@ export const OTHER_DESKTOP_ARGS = "-popupwindow -screen-width 1920 -screen-heigh
 
 // 关游戏的任务做完了、游戏却还在时，它写下的结果是什么意思
 const CLOSE_WHY = {
-  none: "它没认出开着的游戏：可能不是启用时登记的那一份，也可能 Windows 没告诉它游戏在哪",
+  none: "开着的不是启用时登记的那一份游戏，或者免 UAC 是旧版，停用再启用一次就好",
+  unreadable: "Windows 没告诉它开着的游戏在哪，认不准就不关",
   graceful: "登记的那份关掉了，还有一份开着",
   forced: "登记的那份关掉了，还有一份开着",
 };
@@ -151,7 +152,7 @@ export const winProcess = {
       if (await taskRun(`GameClose-${biz}`)) {
         const r = await waitTaskClosed(async () => (await winProcess.running(name)).length > 0, () => taskStatus("Close", name, since));
         if (r.closed) return { method: r.method, via: "task" };
-        note = `免 UAC 任务没能关掉游戏（${CLOSE_WHY[r.method] ?? "等了 40 秒游戏还在"}），改用权限弹窗`;
+        note = `免 UAC 任务没能关掉游戏（${CLOSE_WHY[r.method] ?? (r.method ? "任务自己出错了" : "等了 40 秒游戏还在")}），改用权限弹窗`;
       } else note = "免 UAC 任务不可用（可能被删了），改用权限弹窗";
     }
     const r = await ps("close", { name, graceSec: 15 }, 240_000);

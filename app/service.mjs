@@ -129,7 +129,7 @@ export function createService({ win, dir = DATA_DIR, nodePath = process.execPath
     for (const biz of Object.keys(registered)) {
       const [c, s] = await Promise.all([win.winTasks.query(`GameClose-${biz}`), win.winTasks.query(`GameStart-${biz}`)]);
       tasks[biz] = { exe_path: registered[biz].exe, launch_args: registered[biz].args, tasks_present: c.exists && s.exists,
-        ...(!registered[biz].signer && { outdated: true }) }; // 旧版装的：证书没记在这里，环境变量也没清，重新启用一次就换成新的
+        ...(!(registered[biz].version >= 2) && { outdated: true }) }; // 旧版装的：认不出开着的游戏，更早的连证书都没记。重新启用一次就换成新的
     }
     if (sub === "status") return { enabled: Object.keys(registered).length > 0, games: tasks };
     if (sub === "off") {
